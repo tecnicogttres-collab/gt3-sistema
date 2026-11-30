@@ -12,12 +12,23 @@ type Ctx = {
   setDevOverride: (t: TemaSazonal | null) => void
   aniversarioDev: boolean
   setAniversarioDev: (v: boolean) => void
+  setSuprimido: (v: boolean) => void
 }
-const TemaCtx = createContext<Ctx>({ tema: null, devOverride: null, setDevOverride: () => {}, aniversarioDev: false, setAniversarioDev: () => {} })
+const TemaCtx = createContext<Ctx>({ tema: null, devOverride: null, setDevOverride: () => {}, aniversarioDev: false, setAniversarioDev: () => {}, setSuprimido: () => {} })
 
 export const useTemaSazonal = () => useContext(TemaCtx).tema
 /** Só localhost: tema de aniversário forçado pelo painel de teste. */
 export const useAniversarioDev = () => useContext(TemaCtx).aniversarioDev
+
+/** Desliga o tema da época enquanto `ativo` (aniversário de quem está logado tem prioridade).
+ *  Layout effect: já vale antes da 1ª pintura, então a entrada e o cabeçalho não piscam o tema da época. */
+export function useSuprimirTemaSazonal(ativo: boolean) {
+  const { setSuprimido } = useContext(TemaCtx)
+  useLayoutEffect(() => {
+    setSuprimido(ativo)
+    return () => setSuprimido(false)
+  }, [ativo, setSuprimido])
+}
 
 function lerAniversarioDev(): boolean {
   if (!DEV) return false
@@ -53,7 +64,8 @@ export function TemaSazonalProvider({ children }: { children: React.ReactNode })
     return () => clearInterval(id)
   }, [])
 
-  const tema = devOverride ?? porData
+  const [suprimido, setSuprimido] = useState(false)
+  const tema = suprimido ? null : (devOverride ?? porData)
 
   useEffect(() => {
     const el = document.documentElement
@@ -72,7 +84,7 @@ export function TemaSazonalProvider({ children }: { children: React.ReactNode })
   }, [])
 
   return (
-    <TemaCtx.Provider value={{ tema, devOverride, setDevOverride, aniversarioDev, setAniversarioDev }}>
+    <TemaCtx.Provider value={{ tema, devOverride, setDevOverride, aniversarioDev, setAniversarioDev, setSuprimido }}>
       {children}
       {DEV && <PainelTemaDev />}
     </TemaCtx.Provider>

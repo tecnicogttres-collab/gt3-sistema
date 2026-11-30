@@ -27,7 +27,7 @@ import LembreteNotificacao from './LembreteNotificacao'
 import PdiCriadoNotificacao from './PdiCriadoNotificacao'
 import QuoteBanner from './QuoteBanner'
 import IntroScreen, { shouldShowIntro } from './IntroScreen'
-import { useTemaSazonal } from './tema/TemaSazonal'
+import { useTemaSazonal, useSuprimirTemaSazonal } from './tema/TemaSazonal'
 import { useEhMeuAniversario } from './useEhMeuAniversario'
 import { DecoracaoTopo, Gorro } from './tema/DecoracoesTema'
 import { displayName } from './UserContext'
@@ -456,6 +456,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   // Aniversário do usuário logado: no dia, ou no último dia útil antes (lib/aniversario).
   const isBirthdayToday = useEhMeuAniversario()
+  // Conflito de temas: no aniversário, o tema da época (Natal/Ano Novo) fica desligado
+  useSuprimirTemaSazonal(isBirthdayToday)
   // Marca o <html> (igual ao data-tema): o CSS dos cards e do banner de frases usa isso
   useEffect(() => {
     const el = document.documentElement

@@ -321,8 +321,8 @@ html[data-tema="anonovo"] .gt3-tabbar { background-color: #FFFCF3 !important; bo
 }
 
 /* ─── Aniversário: cards, chapeuzinho e banner de frases ─────────────────────
-   Valem com <html data-aniversario> (AppShell). Vêm por último para ganhar do
-   tema da época quando os dois coincidem. */
+   Valem com <html data-aniversario> (AppShell). No aniversário o tema da época
+   fica desligado (useSuprimirTemaSazonal), então não há conflito. */
 html[data-aniversario] .module-card {
   position: relative; overflow: hidden;
   background: linear-gradient(165deg, #FFFFFF 0%, #FFF8FA 58%, #FCEBF1 100%);
