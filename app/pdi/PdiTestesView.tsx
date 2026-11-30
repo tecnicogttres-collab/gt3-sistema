@@ -33,6 +33,26 @@ const MBTI_EIXOS: [string, string, string, string][] = [
 
 const TX = '#1E293B', MU = '#6B7A99', LINE = '#E2E8F0', NAVY = '#1E3A6E', BLUE = '#2A4F96', GOLD = '#D1AE6E'
 
+// Grade clássica dos 16 tipos; cor pelo temperamento (Keirsey)
+const MBTI_GRADE = [
+  ['ISTJ', 'ISFJ', 'INFJ', 'INTJ'],
+  ['ISTP', 'ISFP', 'INFP', 'INTP'],
+  ['ESTP', 'ESFP', 'ENFP', 'ENTP'],
+  ['ESTJ', 'ESFJ', 'ENFJ', 'ENTJ'],
+]
+const TEMPERAMENTOS: Record<string, { nome: string; cor: string; bg: string }> = {
+  SJ: { nome: 'Guardiões', cor: '#2A4F96', bg: '#EEF3FC' },
+  SP: { nome: 'Artesãos', cor: '#C2620A', bg: '#FDF3E8' },
+  NF: { nome: 'Idealistas', cor: '#0F8F80', bg: '#E9F7F5' },
+  NT: { nome: 'Racionais', cor: '#7C4BC9', bg: '#F3EEFC' },
+}
+function temperamento(t: string): string {
+  return t[1] === 'N' ? `N${t[2]}` : `S${t[3]}`
+}
+const letrasIguais = (a: string, b: string) => [0, 1, 2, 3].filter(i => a[i] === b[i]).length
+
+type Foco = { tipo: 'animal'; animal: string } | { tipo: 'enea'; n: number } | { tipo: 'mbti'; mbti: string }
+
 function numTipo(tipo: string): number | null {
   const m = tipo.match(/(\d)/)
   return m ? Number(m[1]) : null
@@ -53,12 +73,11 @@ type Filtros = {
   busca: string
   enea: number | null
   animal: string | null
-  mbti: string | null
   letras: Record<number, string | null>
   arquivados: boolean
   soCompletos: boolean
 }
-const FILTROS_INIT: Filtros = { busca: '', enea: null, animal: null, mbti: null, letras: { 0: null, 1: null, 2: null, 3: null }, arquivados: false, soCompletos: false }
+const FILTROS_INIT: Filtros = { busca: '', enea: null, animal: null, letras: { 0: null, 1: null, 2: null, 3: null }, arquivados: false, soCompletos: false }
 
 function Kpi({ rotulo, valor, sub }: { rotulo: string; valor: string | number; sub?: string }) {
   return (
@@ -82,28 +101,6 @@ function Painel({ titulo, acao, children }: { titulo: string; acao?: React.React
   )
 }
 
-/** Barra horizontal clicável (ativa = filtro aplicado). */
-function BarraDist({ rotulo, sub, n, max, cor, ativo, apagado, onClick }: {
-  rotulo: React.ReactNode; sub?: string; n: number; max: number; cor: string; ativo: boolean; apagado: boolean; onClick: () => void
-}) {
-  return (
-    <button type="button" onClick={onClick} title={ativo ? 'Remover filtro' : 'Filtrar'}
-      style={{
-        display: 'grid', gridTemplateColumns: 'minmax(110px, 1.1fr) 2fr 28px', gap: 8, alignItems: 'center', width: '100%',
-        padding: '4px 6px', margin: '0 -6px', border: 'none', borderRadius: 6, cursor: 'pointer', textAlign: 'left',
-        background: ativo ? '#EEF3FC' : 'transparent', opacity: apagado ? 0.45 : 1, fontFamily: 'inherit',
-      }}>
-      <span style={{ fontSize: 12.5, color: TX, fontWeight: ativo ? 700 : 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-        {rotulo}{sub && <span style={{ color: MU, fontWeight: 400 }}> {sub}</span>}
-      </span>
-      <span style={{ height: 8, background: '#F1F5F9', borderRadius: 4, overflow: 'hidden' }}>
-        <span style={{ display: 'block', height: '100%', width: max ? `${(n / max) * 100}%` : 0, background: cor, borderRadius: 4, transition: 'width .3s' }} />
-      </span>
-      <span style={{ fontSize: 12.5, fontWeight: 700, color: n ? TX : '#CBD5E1', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{n}</span>
-    </button>
-  )
-}
-
 function Chip({ ativo, onClick, children }: { ativo: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick}
@@ -113,6 +110,143 @@ function Chip({ ativo, onClick, children }: { ativo: boolean; onClick: () => voi
       }}>
       {children}
     </button>
+  )
+}
+
+/** Linha do ranking do painel de foco. */
+function LinhaRanking({ pos, l, valor, max, rotulo, cor, selo, apagado }: {
+  pos: number | null; l: TesteLinha; valor: number; max: number; rotulo: string; cor: string; selo?: React.ReactNode; apagado?: boolean
+}) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '26px minmax(150px, 1.2fr) 2fr 70px', gap: 10, alignItems: 'center', padding: '6px 4px', borderBottom: '1px solid #F1F5F9', opacity: apagado ? 0.5 : 1 }}>
+      <span style={{ fontSize: 12, fontWeight: 700, color: pos && pos <= 3 ? cor : MU, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{pos ? `${pos}º` : '—'}</span>
+      <span style={{ minWidth: 0 }}>
+        <Link href={`/pdi/${l.id}`} style={{ fontSize: 13, fontWeight: 600, color: TX, textDecoration: 'none' }}>{l.nome}</Link>
+        {selo}
+        <span style={{ display: 'block', fontSize: 11, color: MU, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.funcao || '—'}</span>
+      </span>
+      <span style={{ height: 10, background: '#F1F5F9', borderRadius: 5, overflow: 'hidden' }}>
+        <span style={{ display: 'block', height: '100%', width: max ? `${(valor / max) * 100}%` : 0, background: cor, borderRadius: 5, transition: 'width .35s' }} />
+      </span>
+      <span style={{ fontSize: 13, fontWeight: 700, color: TX, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{rotulo}</span>
+    </div>
+  )
+}
+
+function Selo({ children, cor }: { children: React.ReactNode; cor: string }) {
+  return <span style={{ fontSize: 10, fontWeight: 700, color: cor, border: `1px solid ${cor}55`, background: `${cor}12`, borderRadius: 10, padding: '1px 7px', marginLeft: 6, verticalAlign: 1 }}>{children}</span>
+}
+
+function MiniStat({ rotulo, valor }: { rotulo: string; valor: string }) {
+  return (
+    <div style={{ minWidth: 90 }}>
+      <div style={{ fontSize: 10.5, fontWeight: 700, color: MU, textTransform: 'uppercase', letterSpacing: '.05em' }}>{rotulo}</div>
+      <div style={{ fontSize: 18, fontWeight: 800, color: TX, fontVariantNumeric: 'tabular-nums' }}>{valor}</div>
+    </div>
+  )
+}
+
+/** Painel aberto ao clicar numa figurinha/tipo: todo mundo ranqueado naquele traço. */
+function PainelFoco({ foco, linhas, onFechar }: { foco: Foco; linhas: TesteLinha[]; onFechar: () => void }) {
+  let titulo: React.ReactNode, cor: string, corpo: React.ReactNode, stats: React.ReactNode
+
+  if (foco.tipo === 'animal') {
+    const a = foco.animal
+    cor = COR_ANIMAL[a]
+    const com = linhas
+      .map(l => ({ l, v: l.animais.find(x => x.animal === a)?.percentual }))
+      .filter((x): x is { l: TesteLinha; v: number } => x.v != null)
+      .sort((x, y) => y.v - x.v || x.l.nome.localeCompare(y.l.nome, 'pt-BR'))
+    const sem = linhas.filter(l => !l.animais.length)
+    const vals = com.map(x => x.v)
+    const dom = com.filter(x => dominante(x.l) === a).length
+    titulo = <><span style={{ fontSize: 22 }}>{EMOJI_ANIMAL[a]}</span> {a} — percentual de cada pessoa</>
+    stats = vals.length ? <>
+      <MiniStat rotulo="Média" valor={`${Math.round(vals.reduce((s, v) => s + v, 0) / vals.length)}%`} />
+      <MiniStat rotulo="Maior" valor={`${Math.max(...vals)}%`} />
+      <MiniStat rotulo="Menor" valor={`${Math.min(...vals)}%`} />
+      <MiniStat rotulo="Dominante em" valor={`${dom} de ${com.length}`} />
+    </> : null
+    corpo = <>
+      {com.map((x, i) => (
+        <LinhaRanking key={x.l.id} pos={i + 1} l={x.l} valor={x.v} max={100} rotulo={`${x.v}%`} cor={cor}
+          selo={dominante(x.l) === a ? <Selo cor={cor}>dominante</Selo> : undefined} />
+      ))}
+      {sem.length > 0 && <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 8 }}>Sem o teste dos animais: {sem.map(l => l.nome).join(', ')}</div>}
+    </>
+  } else if (foco.tipo === 'enea') {
+    const n = foco.n
+    cor = BLUE
+    const com: { l: TesteLinha; pos: number; p: number }[] = []
+    const fora: TesteLinha[] = []
+    for (const l of linhas) {
+      if (!l.eneagrama.length) continue
+      const i = l.eneagrama.findIndex(e => numTipo(e.tipo) === n)
+      if (i < 0) fora.push(l)
+      else com.push({ l, pos: i + 1, p: pts(l.eneagrama[i].pontuacao) ?? 0 })
+    }
+    com.sort((x, y) => y.p - x.p || x.pos - y.pos || x.l.nome.localeCompare(y.l.nome, 'pt-BR'))
+    const sem = linhas.filter(l => !l.eneagrama.length)
+    const vals = com.map(x => x.p)
+    titulo = <><span style={{ display: 'inline-flex', width: 28, height: 28, borderRadius: '50%', background: NAVY, color: GOLD, alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 14 }}>{n}</span> Tipo {n} · {ENEA_NOMES[n]} — pontuação de cada pessoa</>
+    stats = <>
+      <MiniStat rotulo="Dominante em" valor={String(com.filter(x => x.pos === 1).length)} />
+      <MiniStat rotulo="No top 3 de" valor={`${com.length} de ${com.length + fora.length}`} />
+      {vals.length > 0 && <MiniStat rotulo="Média" valor={`${(vals.reduce((s, v) => s + v, 0) / vals.length).toFixed(1)}/25`} />}
+      {vals.length > 0 && <MiniStat rotulo="Maior" valor={`${Math.max(...vals)}/25`} />}
+    </>
+    corpo = <>
+      {com.map((x, i) => (
+        <LinhaRanking key={x.l.id} pos={i + 1} l={x.l} valor={x.p} max={25} rotulo={`${x.p}/25`} cor={cor}
+          selo={<Selo cor={x.pos === 1 ? BLUE : MU}>{x.pos}º no perfil</Selo>} />
+      ))}
+      {fora.map(l => (
+        <LinhaRanking key={l.id} pos={null} l={l} valor={0} max={25} rotulo="fora do top 3" cor={cor} apagado
+          selo={<Selo cor={MU}>T{numTipo(l.eneagrama[0].tipo)} dominante</Selo>} />
+      ))}
+      {sem.length > 0 && <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 8 }}>Sem Eneagrama: {sem.map(l => l.nome).join(', ')}</div>}
+    </>
+  } else {
+    const t = foco.mbti
+    const temp = TEMPERAMENTOS[temperamento(t)]
+    cor = temp.cor
+    const comMbti = linhas.filter(l => l.mbti)
+    const iguais = comMbti.filter(l => l.mbti === t)
+    const parecidos = comMbti.filter(l => l.mbti !== t && letrasIguais(l.mbti!, t) === 3)
+    titulo = <><span style={{ fontSize: 13, fontWeight: 800, padding: '3px 10px', borderRadius: 20, background: temp.cor, color: '#fff', letterSpacing: '.08em' }}>{t}</span> {temp.nome}</>
+    stats = <>
+      <MiniStat rotulo="Deste tipo" valor={`${iguais.length} de ${comMbti.length}`} />
+      <MiniStat rotulo="Parecidos (3 letras)" valor={String(parecidos.length)} />
+      <MiniStat rotulo={temp.nome} valor={String(comMbti.filter(l => temperamento(l.mbti!) === temperamento(t)).length)} />
+    </>
+    const pessoa = (l: TesteLinha, destaque: boolean) => (
+      <Link key={l.id} href={`/pdi/${l.id}`} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '8px 12px', borderRadius: 10, textDecoration: 'none', border: `1px solid ${destaque ? temp.cor : LINE}`, background: destaque ? temp.bg : '#fff', minWidth: 160 }}>
+        <span style={{ fontSize: 13, fontWeight: 700, color: TX }}>{l.nome}</span>
+        <span style={{ fontSize: 11, color: MU }}>{l.funcao || '—'}{!destaque && <> · <b style={{ letterSpacing: '.06em', color: TEMPERAMENTOS[temperamento(l.mbti!)].cor }}>{l.mbti}</b></>}</span>
+      </Link>
+    )
+    corpo = <>
+      {iguais.length
+        ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{iguais.map(l => pessoa(l, true))}</div>
+        : <div style={{ fontSize: 12.5, color: '#94A3B8', fontStyle: 'italic' }}>Ninguém com este tipo.</div>}
+      {parecidos.length > 0 && <>
+        <div style={{ fontSize: 11, fontWeight: 700, color: MU, textTransform: 'uppercase', letterSpacing: '.05em', margin: '14px 0 6px' }}>Parecidos — diferem em uma letra</div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{parecidos.map(l => pessoa(l, false))}</div>
+      </>}
+    </>
+  }
+
+  return (
+    <div style={{ background: '#fff', border: `1px solid ${LINE}`, borderTop: `3px solid ${cor}`, borderRadius: 12, padding: '14px 18px', marginBottom: 14, animation: 'gt3-foco-in .25s ease-out' }}>
+      <style>{`@keyframes gt3-foco-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }`}</style>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+        <div style={{ fontSize: 15, fontWeight: 700, color: TX, display: 'flex', alignItems: 'center', gap: 8 }}>{titulo}</div>
+        <button type="button" onClick={onFechar} title="Fechar"
+          style={{ marginLeft: 'auto', width: 28, height: 28, borderRadius: 8, border: `1px solid ${LINE}`, background: '#fff', color: MU, cursor: 'pointer', fontSize: 14 }}>✕</button>
+      </div>
+      {stats && <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', padding: '10px 12px', background: '#F8FAFC', borderRadius: 10, marginBottom: 12 }}>{stats}</div>}
+      {corpo}
+    </div>
   )
 }
 
@@ -137,12 +271,20 @@ export default function PdiTestesView({ linhas }: { linhas: TesteLinha[] }) {
   const [f, setF] = useState<Filtros>(FILTROS_INIT)
   const [eneaModo, setEneaModo] = useState<'dominante' | 'top3'>('dominante')
   const [ordem, setOrdem] = useState<Ordem>('nome')
+  const [foco, setFoco] = useState<Foco | null>(null)
+  const alternarFoco = (novo: Foco) => setFoco(atual => JSON.stringify(atual) === JSON.stringify(novo) ? null : novo)
 
   // Base = respeita só "arquivados" e "só completos"; os demais filtros são aplicados por cima.
   const base = useMemo(() => linhas.filter(l =>
     (f.arquivados || !l.arquivado) &&
     (!f.soCompletos || (l.eneagrama.length > 0 && l.animais.length > 0 && !!l.mbti))
   ), [linhas, f.arquivados, f.soCompletos])
+
+  // O ranking do painel de foco mostra todo mundo da base (só a busca por nome restringe)
+  const baseFoco = useMemo(() => {
+    const q = f.busca.trim().toLowerCase()
+    return q ? base.filter(l => `${l.nome} ${l.funcao}`.toLowerCase().includes(q)) : base
+  }, [base, f.busca])
 
   const eneaTipos = (l: TesteLinha) =>
     (eneaModo === 'dominante' ? l.eneagrama.slice(0, 1) : l.eneagrama.slice(0, 3)).map(e => numTipo(e.tipo)).filter((n): n is number => n !== null)
@@ -153,7 +295,6 @@ export default function PdiTestesView({ linhas }: { linhas: TesteLinha[] }) {
       if (q && !`${l.nome} ${l.funcao}`.toLowerCase().includes(q)) return false
       if (f.enea !== null && !eneaTipos(l).includes(f.enea)) return false
       if (f.animal && dominante(l) !== f.animal) return false
-      if (f.mbti && l.mbti !== f.mbti) return false
       for (let i = 0; i < 4; i++) {
         const letra = f.letras[i]
         if (letra && l.mbti?.[i] !== letra) return false
@@ -203,11 +344,7 @@ export default function PdiTestesView({ linhas }: { linhas: TesteLinha[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtradas, eneaModo])
 
-  const temFiltro = !!(f.busca || f.enea !== null || f.animal || f.mbti || Object.values(f.letras).some(Boolean))
-  const maxEnea = Math.max(1, ...Object.values(st.enea))
-  const maxAnimal = Math.max(1, ...Object.values(st.animalDom))
-  const mbtiOrd = Object.entries(st.mbtiTipos).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  const maxMbti = Math.max(1, ...Object.values(st.mbtiTipos))
+  const temFiltro = !!(f.busca || f.enea !== null || f.animal || Object.values(f.letras).some(Boolean))
   const total = filtradas.length
 
   const thStyle: React.CSSProperties = { padding: '9px 12px', textAlign: 'left', color: MU, fontWeight: 700, fontSize: 10, textTransform: 'uppercase', letterSpacing: '.08em', whiteSpace: 'nowrap', borderBottom: `2px solid ${LINE}`, background: '#F8FAFC' }
@@ -275,71 +412,134 @@ export default function PdiTestesView({ linhas }: { linhas: TesteLinha[] }) {
           sub={st.mbtiTop ? `Mais comum: ${st.mbtiTop[0]} (${st.mbtiTop[1]})` : 'Sem dados'} />
       </div>
 
-      {/* Distribuições */}
+      {/* Distribuições — clicar numa figurinha/tipo abre o ranking de todos naquele traço */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 12, marginBottom: 14 }}>
+        <Painel titulo="🐾 Quatro animais" acao={<span style={{ fontSize: 11, color: MU }}>clique para ver o % de todos</span>}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
+            {ANIMAIS.map(a => {
+              const on = foco?.tipo === 'animal' && foco.animal === a
+              return (
+                <button key={a} type="button" onClick={() => alternarFoco({ tipo: 'animal', animal: a })} className="gt3-fig"
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left',
+                    border: `1.5px solid ${on ? COR_ANIMAL[a] : LINE}`, background: on ? `${COR_ANIMAL[a]}14` : '#fff',
+                    boxShadow: on ? `0 4px 14px ${COR_ANIMAL[a]}33` : 'none', ['--c' as string]: COR_ANIMAL[a],
+                  } as React.CSSProperties}>
+                  <span className="gt3-fig-emoji" style={{ fontSize: 30, lineHeight: 1 }}>{EMOJI_ANIMAL[a]}</span>
+                  <span style={{ minWidth: 0 }}>
+                    <span style={{ display: 'block', fontSize: 13, fontWeight: 700, color: TX }}>{a}</span>
+                    <span style={{ display: 'block', fontSize: 11.5, color: MU }}>
+                      média <b style={{ color: COR_ANIMAL[a] }}>{st.animalMedia[a]}%</b> · dom. {st.animalDom[a]}
+                    </span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </Painel>
+
         <Painel titulo="🔢 Eneagrama" acao={
           <div style={{ display: 'flex', gap: 4 }}>
             <Chip ativo={eneaModo === 'dominante'} onClick={() => setEneaModo('dominante')}>Dominante</Chip>
             <Chip ativo={eneaModo === 'top3'} onClick={() => setEneaModo('top3')}>No top 3</Chip>
           </div>
         }>
-          {Object.entries(ENEA_NOMES).map(([n, nome]) => {
-            const t = Number(n)
-            return <BarraDist key={n} rotulo={`Tipo ${n}`} sub={nome} n={st.enea[t]} max={maxEnea} cor={BLUE}
-              ativo={f.enea === t} apagado={f.enea !== null && f.enea !== t}
-              onClick={() => setF({ ...f, enea: f.enea === t ? null : t })} />
-          })}
-        </Painel>
-
-        <Painel titulo="🐾 Quatro animais">
-          <div style={{ fontSize: 11, fontWeight: 700, color: MU, textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 4 }}>Dominante</div>
-          {ANIMAIS.map(a => (
-            <BarraDist key={a} rotulo={`${EMOJI_ANIMAL[a]} ${a}`} n={st.animalDom[a]} max={maxAnimal} cor={COR_ANIMAL[a]}
-              ativo={f.animal === a} apagado={!!f.animal && f.animal !== a}
-              onClick={() => setF({ ...f, animal: f.animal === a ? null : a })} />
-          ))}
-          <div style={{ fontSize: 11, fontWeight: 700, color: MU, textTransform: 'uppercase', letterSpacing: '.05em', margin: '14px 0 6px' }}>Média do grupo</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
-            {ANIMAIS.map(a => (
-              <div key={a} style={{ textAlign: 'center', borderTop: `3px solid ${COR_ANIMAL[a]}`, background: '#F8FAFC', borderRadius: 8, padding: '6px 4px' }}>
-                <div style={{ fontSize: 16 }}>{EMOJI_ANIMAL[a]}</div>
-                <div style={{ fontSize: 15, fontWeight: 800, color: COR_ANIMAL[a], fontVariantNumeric: 'tabular-nums' }}>{st.animalMedia[a]}%</div>
-              </div>
-            ))}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+            {Object.entries(ENEA_NOMES).map(([n, nome]) => {
+              const t = Number(n)
+              const on = foco?.tipo === 'enea' && foco.n === t
+              const qtd = st.enea[t]
+              return (
+                <button key={n} type="button" onClick={() => alternarFoco({ tipo: 'enea', n: t })} className="gt3-fig" title={`Ver a pontuação de todos no Tipo ${n}`}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 8, padding: '7px 8px', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left',
+                    border: `1.5px solid ${on ? BLUE : LINE}`, background: on ? '#EEF3FC' : '#fff', ['--c' as string]: BLUE,
+                  } as React.CSSProperties}>
+                  <span className="gt3-fig-emoji" style={{
+                    flexShrink: 0, width: 28, height: 28, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 13, fontWeight: 800, background: qtd ? NAVY : '#E2E8F0', color: qtd ? GOLD : '#94A3B8',
+                  }}>{n}</span>
+                  <span style={{ minWidth: 0 }}>
+                    <span style={{ display: 'block', fontSize: 11.5, fontWeight: 600, color: TX, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nome}</span>
+                    <span style={{ display: 'block', fontSize: 11, color: qtd ? BLUE : '#CBD5E1', fontWeight: 700 }}>{qtd} {qtd === 1 ? 'pessoa' : 'pessoas'}</span>
+                  </span>
+                </button>
+              )
+            })}
           </div>
         </Painel>
 
-        <Painel titulo="🧠 MBTI">
+        <Painel titulo="🧠 MBTI" acao={<span style={{ fontSize: 11, color: MU }}>clique num tipo</span>}>
           {!st.comMbti ? <div style={{ fontSize: 12.5, color: '#94A3B8', fontStyle: 'italic' }}>Nenhum MBTI no recorte.</div> : (
             <>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4, marginBottom: 10 }}>
+                {MBTI_GRADE.flat().map(t => {
+                  const temp = TEMPERAMENTOS[temperamento(t)]
+                  const n = st.mbtiTipos[t] ?? 0
+                  const on = foco?.tipo === 'mbti' && foco.mbti === t
+                  return (
+                    <button key={t} type="button" onClick={() => alternarFoco({ tipo: 'mbti', mbti: t })} className="gt3-fig" title={`${t} · ${temp.nome}`}
+                      style={{
+                        padding: '6px 2px', borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'center',
+                        border: `1.5px solid ${on ? temp.cor : n ? `${temp.cor}55` : '#EEF2F7'}`,
+                        background: n ? temp.bg : '#FAFBFC', opacity: n || on ? 1 : 0.6, ['--c' as string]: temp.cor,
+                        boxShadow: on ? `0 3px 10px ${temp.cor}40` : 'none',
+                      } as React.CSSProperties}>
+                      <span style={{ display: 'block', fontSize: 11.5, fontWeight: 800, letterSpacing: '.06em', color: n ? temp.cor : '#A0AEC0' }}>{t}</span>
+                      <span style={{ display: 'block', fontSize: 15, fontWeight: 800, color: n ? TX : '#CBD5E1', fontVariantNumeric: 'tabular-nums', lineHeight: 1.2 }}>{n}</span>
+                    </button>
+                  )
+                })}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', marginBottom: 12 }}>
+                {Object.entries(TEMPERAMENTOS).map(([k, v]) => (
+                  <span key={k} style={{ fontSize: 11, color: MU, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <span style={{ width: 8, height: 8, borderRadius: 2, background: v.cor }} />{v.nome} ({k})
+                  </span>
+                ))}
+              </div>
+              {/* Eixos: clicar numa ponta filtra a tabela por aquela letra */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
                 {MBTI_EIXOS.map(([a, la, b, lb], i) => {
                   const { a: na, b: nb } = st.eixos[i]
                   const pa = Math.round((na / st.comMbti) * 100)
+                  const letra = (l: string, nome: string, q: number, lado: 'a' | 'b') => {
+                    const on = f.letras[i] === l
+                    return (
+                      <button type="button" title={`Filtrar ${nome}`} onClick={() => setF({ ...f, letras: { ...f.letras, [i]: on ? null : l } })}
+                        style={{ border: 'none', background: on ? (lado === 'a' ? NAVY : GOLD) : 'transparent', color: on ? '#fff' : MU, borderRadius: 6, padding: '1px 6px', cursor: 'pointer', fontFamily: 'inherit', fontSize: 11.5 }}>
+                        {lado === 'a'
+                          ? <><b style={{ color: on ? '#fff' : TX }}>{l}</b> {nome} · {q}</>
+                          : <>{q} · {nome} <b style={{ color: on ? '#fff' : TX }}>{l}</b></>}
+                      </button>
+                    )
+                  }
                   return (
                     <div key={i}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: MU, marginBottom: 3 }}>
-                        <span><b style={{ color: TX }}>{a}</b> {la} · {na}</span>
-                        <span>{nb} · {lb} <b style={{ color: TX }}>{b}</b></span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
+                        {letra(a, la, na, 'a')}{letra(b, lb, nb, 'b')}
                       </div>
                       <div style={{ display: 'flex', height: 8, borderRadius: 4, overflow: 'hidden', background: '#F1F5F9' }}>
-                        <span style={{ width: `${pa}%`, background: NAVY }} />
-                        <span style={{ width: `${100 - pa}%`, background: GOLD }} />
+                        <span style={{ width: `${pa}%`, background: NAVY, transition: 'width .3s' }} />
+                        <span style={{ width: `${100 - pa}%`, background: GOLD, transition: 'width .3s' }} />
                       </div>
                     </div>
                   )
                 })}
               </div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: MU, textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 4 }}>Tipos</div>
-              {mbtiOrd.map(([t, n]) => (
-                <BarraDist key={t} rotulo={<b style={{ letterSpacing: '.08em' }}>{t}</b>} n={n} max={maxMbti} cor={NAVY}
-                  ativo={f.mbti === t} apagado={!!f.mbti && f.mbti !== t}
-                  onClick={() => setF({ ...f, mbti: f.mbti === t ? null : t })} />
-              ))}
             </>
           )}
         </Painel>
       </div>
+      <style>{`
+        .gt3-fig { transition: transform .18s cubic-bezier(.34,.8,.35,1), box-shadow .18s, border-color .18s; }
+        .gt3-fig:hover { transform: translateY(-2px); border-color: var(--c) !important; }
+        .gt3-fig:hover .gt3-fig-emoji { transform: scale(1.12) rotate(-6deg); }
+        .gt3-fig-emoji { transition: transform .25s cubic-bezier(.3,1.5,.5,1); }
+        @media (prefers-reduced-motion: reduce) { .gt3-fig, .gt3-fig-emoji { transition: none; } .gt3-fig:hover, .gt3-fig:hover .gt3-fig-emoji { transform: none; } }
+      `}</style>
+
+      {foco && <PainelFoco foco={foco} linhas={baseFoco} onFechar={() => setFoco(null)} />}
 
       {/* Tabela */}
       <div style={{ background: '#fff', border: `1px solid ${LINE}`, borderRadius: 12, overflow: 'hidden' }}>
