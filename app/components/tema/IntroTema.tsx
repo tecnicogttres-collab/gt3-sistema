@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { anoNovoAlvo, type TemaSazonal } from '../../lib/tema-sazonal'
 import { CORES_LUZ } from './DecoracoesTema'
+import BoloAniversario from './BoloAniversario'
 
-/* Entradas temáticas (nome da pessoa). Natal no mesmo tempo da entrada normal (~0,9 s);
+/* Entradas temáticas (nome da pessoa). Natal e aniversário no mesmo tempo da entrada normal (~0,9 s);
    Ano Novo um pouco mais longa para dar tempo dos fogos (~1,85 s). */
 
 const FONTE = "'Refinery', 'Stardos Stencil', 'Courier New', monospace"
@@ -207,6 +208,111 @@ function IntroAnoNovo({ name, onDone }: { name: string; onDone?: () => void }) {
               opacity: 0, animation: 'gt3-from-bottom .5s cubic-bezier(.2,.7,.3,1) .3s forwards',
             }}>
               ✦ ✦ ✦
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
+
+/* ─── Aniversário: balões subindo, confete estourando e o bolinho ────────── */
+
+const CORES_FESTA = ['#F6D47A', '#FFD3E0', '#9CC2FF', '#FFF4E0', '#E8B84A']
+type Balao = { left: number; top: number; size: number; cor: string; delay: number; giro: number }
+function buildBaloes(): Balao[] {
+  const pos = [6, 16, 27, 72, 83, 93, 38, 61]
+  return pos.map((left, i) => ({
+    left, top: 8 + Math.random() * 30 + (i >= 6 ? 50 : 0),
+    size: 44 + Math.random() * 26,
+    cor: CORES_FESTA[i % CORES_FESTA.length],
+    delay: Math.random() * 0.12,
+    giro: Math.random() * 16 - 8,
+  }))
+}
+type Papel = { dx: number; dy: number; cor: string; w: number; rot: number; delay: number }
+function buildPapeis(): Papel[] {
+  return Array.from({ length: 46 }, () => {
+    const a = Math.random() * Math.PI * 2
+    const r = 160 + Math.random() * 320
+    return {
+      dx: Math.cos(a) * r, dy: Math.sin(a) * r * 0.75,
+      cor: CORES_FESTA[Math.floor(Math.random() * CORES_FESTA.length)],
+      w: 6 + Math.random() * 6, rot: Math.random() * 720 - 360, delay: Math.random() * 0.08,
+    }
+  })
+}
+
+export function IntroAniversario({ name, onDone }: { name: string; onDone?: () => void }) {
+  const fase = useFases(20, 750, 900, onDone)
+  const [baloes] = useState<Balao[]>(buildBaloes)
+  const [papeis] = useState<Papel[]>(buildPapeis)
+  if (fase === 'done') return null
+  const texto = fase === 'text' || fase === 'exit'
+
+  return (
+    <>
+      <style>{CSS_BASE + `
+        @keyframes gt3-balao-sobe { 0% { transform: translateY(105vh) rotate(var(--g)); } 100% { transform: translateY(0) rotate(0deg); } }
+        @keyframes gt3-papel { 0% { transform: translate(0,0) rotate(0); opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(var(--dx), calc(var(--dy) + 60px)) rotate(var(--r)); opacity: 0; } }
+        @keyframes gt3-brilho-festa { 0% { transform: scale(.3); opacity: 0; } 40% { opacity: 1; } 100% { transform: scale(1); opacity: .85; } }
+      `}</style>
+      <div style={{
+        position: 'fixed', inset: 0, zIndex: 9999, overflow: 'hidden',
+        background: 'radial-gradient(circle at 50% 46%, #C2577A 0%, #8E3358 50%, #4E1631 100%)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        animation: fase === 'exit' ? 'gt3-fade-out .15s ease forwards' : 'none',
+      }}>
+        {/* brilho dourado atrás do texto */}
+        <div style={{
+          position: 'absolute', left: '50%', top: '50%', width: 620, height: 620, margin: '-310px 0 0 -310px', borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(255,216,107,.38) 0%, rgba(255,211,224,.14) 40%, transparent 68%)',
+          animation: 'gt3-brilho-festa .45s ease-out both',
+        }} />
+
+        {/* balões subindo de baixo */}
+        {baloes.map((b, i) => (
+          <div key={i} style={{
+            position: 'absolute', left: `${b.left}%`, top: `${b.top}%`, width: b.size, marginLeft: -b.size / 2,
+            ['--g' as string]: `${b.giro}deg`,
+            animation: `gt3-balao-sobe .55s cubic-bezier(.2,.75,.3,1) ${b.delay}s both`,
+          } as React.CSSProperties}>
+            <svg viewBox="0 0 40 70" width={b.size} height={b.size * 1.75} style={{ display: 'block', overflow: 'visible' }}>
+              <path d="M20 2 C31 2 37 11 37 21 C37 33 27 43 20 45 C13 43 3 33 3 21 C3 11 9 2 20 2 Z" fill={b.cor} />
+              <path d="M12 10 C9 14 8 18 9 22" stroke="#fff" strokeOpacity=".55" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+              <path d="M17.5 45 L22.5 45 L20 49 Z" fill={b.cor} />
+              <path d="M20 49 C16 55 24 60 19 69" stroke="rgba(255,244,224,.6)" strokeWidth="1" fill="none" />
+            </svg>
+          </div>
+        ))}
+
+        {/* confete estourando do centro */}
+        <div style={{ position: 'absolute', left: '50%', top: '50%', width: 0, height: 0 }}>
+          {papeis.map((p, i) => (
+            <div key={i} style={{
+              position: 'absolute', left: -p.w / 2, top: -p.w / 4, width: p.w, height: p.w * 0.45, borderRadius: 1.5,
+              background: p.cor,
+              ['--dx' as string]: `${p.dx}px`, ['--dy' as string]: `${p.dy}px`, ['--r' as string]: `${p.rot}deg`,
+              animation: `gt3-papel .7s cubic-bezier(.15,.75,.35,1) ${0.06 + p.delay}s both`,
+            } as React.CSSProperties} />
+          ))}
+        </div>
+
+        {texto && (
+          <div style={{ position: 'relative', zIndex: 3, textAlign: 'center', fontFamily: FONTE }}>
+            <BoloAniversario interativo={false} />
+            <div style={{
+              fontSize: 'clamp(15px, 2vw, 22px)', color: '#F6D47A', letterSpacing: '.18em', textTransform: 'uppercase', lineHeight: 1.4,
+              animation: 'gt3-from-top .4s cubic-bezier(.2,.7,.3,1) forwards', opacity: 0,
+            }}>
+              Feliz Aniversário
+            </div>
+            <div style={{
+              fontSize: 'clamp(32px, 5.4vw, 64px)', fontWeight: 700, color: '#FFF4E0', letterSpacing: '.06em', textTransform: 'uppercase',
+              lineHeight: 1.1, marginTop: 12, opacity: 0, textShadow: '0 0 26px rgba(255,216,107,.45), 0 2px 10px rgba(60,10,30,.5)',
+              animation: 'gt3-from-bottom .45s cubic-bezier(.2,.7,.3,1) .08s forwards',
+            }}>
+              {name}
             </div>
           </div>
         )}

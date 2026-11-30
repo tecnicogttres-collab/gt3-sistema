@@ -20,3 +20,5 @@ export function anoNovoAlvo(d: Date = new Date()): number {
 
 /** Chave do localStorage com a escolha manual de tema — só lida em desenvolvimento (localhost). */
 export const TEMA_DEV_KEY = 'gt3-tema-dev'
+/** Idem, para forçar o tema de aniversário do usuário logado. */
+export const ANIVERSARIO_DEV_KEY = 'gt3-aniversario-dev'

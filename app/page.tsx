@@ -8,6 +8,7 @@ import type { Role } from './lib/modules'
 import DashboardSidebar from './dashboard/DashboardSidebar'
 import DashboardModuleGrid from './components/DashboardModuleGrid'
 import { LateralTema } from './components/tema/DecoracoesTema'
+import { useEhMeuAniversario } from './components/useEhMeuAniversario'
 
 function greeting(profile: ReturnType<typeof useUser>['profile']): string {
   const first = profile?.nome?.trim().split(' ')[0] || ''
@@ -27,6 +28,7 @@ function greeting(profile: ReturnType<typeof useUser>['profile']): string {
 
 export default function DashboardPage() {
   const { profile, loading } = useUser()
+  const aniversario = useEhMeuAniversario()
   const { modules: MODULES, loading: modulesLoading } = useModules()
   const role = (profile?.papel ?? 'colaborador') as Role
   const [moduleNotifs, setModuleNotifs] = useState<Record<string, number>>({})
@@ -163,7 +165,9 @@ export default function DashboardPage() {
         )}
         <div style={{ marginBottom: 28 }}>
           <h1 className="gt3-saudacao-tema" style={{ fontSize: 20, fontWeight: 700, color: '#1E253D', margin: 0 }}>
-            {greeting(profile)}
+            {aniversario
+              ? `Feliz Aniversário${profile?.nome?.trim() ? `, ${profile.nome.trim().split(' ')[0]}` : ''}! 🎂`
+              : greeting(profile)}
           </h1>
           <p style={{ fontSize: 13, color: '#6B7A99', marginTop: 4 }}>
             Bem-vindo ao Sistema Interno GT3 — selecione um módulo abaixo

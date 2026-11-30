@@ -28,6 +28,7 @@ import PdiCriadoNotificacao from './PdiCriadoNotificacao'
 import QuoteBanner from './QuoteBanner'
 import IntroScreen, { shouldShowIntro } from './IntroScreen'
 import { useTemaSazonal } from './tema/TemaSazonal'
+import { useEhMeuAniversario } from './useEhMeuAniversario'
 import { DecoracaoTopo, Gorro } from './tema/DecoracoesTema'
 import { displayName } from './UserContext'
 
@@ -453,9 +454,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     if (shouldShowIntro()) setIntroVisible(true)
   }, [])
 
-  // Aniversário do usuário logado — comparação direta com profiles.aniversario_dia/mes.
-  const today = new Date()
-  const isBirthdayToday = !!profile && profile.aniversario_dia === today.getDate() && profile.aniversario_mes === today.getMonth() + 1
+  // Aniversário do usuário logado: no dia, ou no último dia útil antes (lib/aniversario).
+  const isBirthdayToday = useEhMeuAniversario()
+  // Marca o <html> (igual ao data-tema): o CSS dos cards e do banner de frases usa isso
+  useEffect(() => {
+    const el = document.documentElement
+    if (isBirthdayToday) el.dataset.aniversario = ''
+    else delete el.dataset.aniversario
+  }, [isBirthdayToday])
 
   const isColabOrTrainee = profile?.papel === 'colaborador' || profile?.papel === 'trainee'
 

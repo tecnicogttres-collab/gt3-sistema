@@ -4,6 +4,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTemaSazonal } from './TemaSazonal'
 import { anoNovoAlvo } from '../../lib/tema-sazonal'
 import { estourarRolha } from './champagne'
+import BoloAniversario from './BoloAniversario'
+import { useEhMeuAniversario } from '../useEhMeuAniversario'
+import { useUser, displayName } from '../UserContext'
 
 export const CORES_LUZ = ['#FF4D5E', '#FFC94D', '#FFF1C9', '#6FA8FF', '#FF8FB1']
 
@@ -127,6 +130,29 @@ export function Gorro({ className = 'gt3-gorro', size = 34 }: { className?: stri
       <rect x="3" y="25" width="36" height="8.5" rx="4.25" fill="#FFFDF8" />
       <rect x="3" y="25" width="36" height="8.5" rx="4.25" fill="none" stroke="#E9E2D3" strokeWidth=".8" />
       <circle cx="39.5" cy="12" r="4.2" fill="#FFFDF8" stroke="#E9E2D3" strokeWidth=".8" />
+    </svg>
+  )
+}
+
+/* ─── Chapeuzinho de festa (cards, no aniversário) ───────────────────────── */
+
+export function ChapeuFesta({ size = 30 }: { size?: number }) {
+  return (
+    <svg className="gt3-gorro gt3-chapeu" width={size} height={size * 1.15} viewBox="0 0 34 39" aria-hidden>
+      <defs>
+        <clipPath id="gt3-chapeu-cone"><path d="M17 5 L30 34 Q17 38 4 34 Z" /></clipPath>
+      </defs>
+      <path d="M17 5 L30 34 Q17 38 4 34 Z" fill="#B85C7A" />
+      <g clipPath="url(#gt3-chapeu-cone)">
+        {[10, 18, 26].map(y => (
+          <path key={y} d={`M0 ${y + 4} L34 ${y - 3} L34 ${y + 1} L0 ${y + 8} Z`} fill="#D1AE6E" />
+        ))}
+        {[[12, 22], [21, 27], [16, 31], [22, 16]].map(([x, y], i) => (
+          <circle key={i} cx={x} cy={y} r="1.3" fill="#FFFDF8" />
+        ))}
+      </g>
+      <path d="M4 34 Q17 38 30 34" stroke="#FFFDF8" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+      <circle className="gt3-chapeu-pompom" cx="17" cy="4.5" r="3.6" fill="#FFE29A" stroke="#D1AE6E" strokeWidth=".8" />
     </svg>
   )
 }
@@ -397,14 +423,19 @@ function BrindeAnoNovo() {
   )
 }
 
-/** Decoração da faixa vazia à esquerda do Dashboard. */
+/** Decoração da faixa vazia à esquerda do Dashboard. No aniversário de quem está logado,
+ *  o bolo tem prioridade sobre o tema da época. */
 export function LateralTema() {
   const tema = useTemaSazonal()
-  if (!tema) return null
+  const aniversario = useEhMeuAniversario()
+  const { profile } = useUser()
+  if (!tema && !aniversario) return null
   return (
     <div className="gt3-lateral-tema">
       <div className="gt3-lateral-sticky">
-        {tema === 'natal' ? <ArvoreNatal /> : <BrindeAnoNovo />}
+        {aniversario
+          ? <BoloAniversario nome={profile ? displayName(profile).split(' ')[0] : undefined} />
+          : tema === 'natal' ? <ArvoreNatal /> : <BrindeAnoNovo />}
       </div>
     </div>
   )

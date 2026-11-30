@@ -7,6 +7,8 @@ import { createClient } from '../lib/supabase'
 import { VENCIDOS_EXIBIR_DESDE, isLembreteOverdue, mesReferenciaDe, ocorrenciaVigente, ocorrenciasVencidasAnteriores, type LembreteOcorrencia } from '../lib/lembretes'
 import { urgenciaDesig } from '../lib/desig-urgencia'
 import { useUser } from '../components/UserContext'
+import { criarCalendarioFeriados, hojeBrasil, type DiaSemExpediente } from '../lib/feriados'
+import { aniversarioParaHoje } from '../lib/aniversario'
 import EnqueteDashboardCard from './EnqueteDashboardCard'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -31,7 +33,8 @@ type BdayItem = {
   name: string
   day: number
   month0: number
-  daysLeft: number
+  /** Vazio = é hoje; senão o motivo do adiantamento (ex.: "Sábado", "Natal"). */
+  adiantadoDe: string
 }
 
 type LembreteItem = {
@@ -240,29 +243,33 @@ export default function DashboardSidebar({ role }: { role?: string }) {
       }
     })()
 
-    // Aniversários — today through today+3 days (from Supabase)
+    // Aniversários — só no dia; fim de semana/feriado adianta pro último dia útil antes (lib/aniversario).
+    // Junta quem tem login (profiles) e quem não tem (tabela aniversarios), via /api/aniversarios.
     ;(async () => {
       try {
-        const supabase = createClient()
-        const dates = Array.from({ length: 4 }, (_, i) => {
-          const d = new Date(todayYear, todayMonth, todayDay + i)
-          return { dia: d.getDate(), mes: d.getMonth() + 1, offset: i, month0: d.getMonth() }
-        })
-        const months = [...new Set(dates.map(d => d.mes))]
-        const { data } = await supabase
-          .from('aniversarios')
-          .select('nome, dia, mes')
-          .in('mes', months)
-        if (!data) { setBdayItems([]); return }
-        const dateSet = new Map(dates.map(d => [`${d.mes}-${d.dia}`, d]))
+        const [res, { data: config }] = await Promise.all([
+          fetch('/api/aniversarios'),
+          createClient().from('ferias_feriados').select('id, data, descricao, anual'),
+        ])
+        if (!res.ok) { setBdayItems([]); return }
+        type Linha = { nome: string; dia: number; mes: number }
+        const json = await res.json() as { vinculados?: Linha[]; livres?: Linha[] }
+        const cal = criarCalendarioFeriados((config ?? []) as DiaSemExpediente[])
+        const hoje = hojeBrasil()
+        const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
         const items: BdayItem[] = []
-        for (const row of data) {
-          const info = dateSet.get(`${row.mes}-${row.dia}`)
-          if (info) {
-            items.push({ name: row.nome as string, day: info.dia, month0: info.month0, daysLeft: info.offset })
-          }
+        for (const row of [...(json.vinculados ?? []), ...(json.livres ?? [])]) {
+          const real = aniversarioParaHoje(row.dia, row.mes, hoje, cal)
+          if (!real) continue
+          const d = new Date(real + 'T00:00:00')
+          items.push({
+            name: row.nome,
+            day: d.getDate(),
+            month0: d.getMonth(),
+            adiantadoDe: real === hoje ? '' : (cal.feriado(real)?.nome ?? DIAS[d.getDay()]),
+          })
         }
-        items.sort((a, b) => a.daysLeft - b.daysLeft)
+        items.sort((a, b) => a.month0 - b.month0 || a.day - b.day || a.name.localeCompare(b.name))
         setBdayItems(items)
       } catch {
         setBdayItems([])
@@ -1101,11 +1108,7 @@ export default function DashboardSidebar({ role }: { role?: string }) {
                   🎂 {pad2(item.day)}/{pad2(item.month0 + 1)}
                 </span>
                 <span style={{ color: '#991B1B', fontSize: 11, marginLeft: 6 }}>
-                  {item.daysLeft === 0
-                    ? 'Hoje!'
-                    : item.daysLeft === 1
-                    ? 'Amanhã'
-                    : `Em ${item.daysLeft} dias`}
+                  {item.adiantadoDe ? `Cai em: ${item.adiantadoDe}` : 'Hoje!'}
                 </span>
               </div>
             ))}

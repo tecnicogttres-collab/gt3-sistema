@@ -1,15 +1,28 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState } from 'react'
-import { temaPorData, TEMA_DEV_KEY, type TemaSazonal } from '../../lib/tema-sazonal'
+import { temaPorData, TEMA_DEV_KEY, ANIVERSARIO_DEV_KEY, type TemaSazonal } from '../../lib/tema-sazonal'
 import './tema-sazonal.css'
 
 const DEV = process.env.NODE_ENV === 'development'
 
-type Ctx = { tema: TemaSazonal | null; devOverride: TemaSazonal | null; setDevOverride: (t: TemaSazonal | null) => void }
-const TemaCtx = createContext<Ctx>({ tema: null, devOverride: null, setDevOverride: () => {} })
+type Ctx = {
+  tema: TemaSazonal | null
+  devOverride: TemaSazonal | null
+  setDevOverride: (t: TemaSazonal | null) => void
+  aniversarioDev: boolean
+  setAniversarioDev: (v: boolean) => void
+}
+const TemaCtx = createContext<Ctx>({ tema: null, devOverride: null, setDevOverride: () => {}, aniversarioDev: false, setAniversarioDev: () => {} })
 
 export const useTemaSazonal = () => useContext(TemaCtx).tema
+/** Só localhost: tema de aniversário forçado pelo painel de teste. */
+export const useAniversarioDev = () => useContext(TemaCtx).aniversarioDev
+
+function lerAniversarioDev(): boolean {
+  if (!DEV) return false
+  try { return localStorage.getItem(ANIVERSARIO_DEV_KEY) === '1' } catch { return false }
+}
 
 function lerOverride(): TemaSazonal | null {
   if (!DEV) return null
@@ -24,12 +37,14 @@ function lerOverride(): TemaSazonal | null {
 export function TemaSazonalProvider({ children }: { children: React.ReactNode }) {
   const [porData, setPorData] = useState<TemaSazonal | null>(null)
   const [devOverride, setOverrideState] = useState<TemaSazonal | null>(null)
+  const [aniversarioDev, setAniversarioDevState] = useState(false)
 
   // Layout effect: o tema já está decidido antes da 1ª pintura (a tela de entrada usa ele)
   useLayoutEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- data e localStorage do navegador, antes da 1a pintura
     setPorData(temaPorData())
     setOverrideState(lerOverride())
+    setAniversarioDevState(lerAniversarioDev())
   }, [])
 
   // Virada de dia com o sistema aberto
@@ -51,8 +66,13 @@ export function TemaSazonalProvider({ children }: { children: React.ReactNode })
     try { if (t) localStorage.setItem(TEMA_DEV_KEY, t); else localStorage.removeItem(TEMA_DEV_KEY) } catch { /* ignore */ }
   }, [])
 
+  const setAniversarioDev = useCallback((v: boolean) => {
+    setAniversarioDevState(v)
+    try { if (v) localStorage.setItem(ANIVERSARIO_DEV_KEY, '1'); else localStorage.removeItem(ANIVERSARIO_DEV_KEY) } catch { /* ignore */ }
+  }, [])
+
   return (
-    <TemaCtx.Provider value={{ tema, devOverride, setDevOverride }}>
+    <TemaCtx.Provider value={{ tema, devOverride, setDevOverride, aniversarioDev, setAniversarioDev }}>
       {children}
       {DEV && <PainelTemaDev />}
     </TemaCtx.Provider>
@@ -61,7 +81,7 @@ export function TemaSazonalProvider({ children }: { children: React.ReactNode })
 
 /** Só no localhost: checkboxes para ver os temas fora das datas. Nada disso existe em produção. */
 function PainelTemaDev() {
-  const { devOverride, setDevOverride } = useContext(TemaCtx)
+  const { devOverride, setDevOverride, aniversarioDev, setAniversarioDev } = useContext(TemaCtx)
   const [aberto, setAberto] = useState(true)
 
   function reverEntrada() {
@@ -87,6 +107,10 @@ function PainelTemaDev() {
       <label>
         <input type="checkbox" checked={devOverride === 'anonovo'} onChange={e => setDevOverride(e.target.checked ? 'anonovo' : null)} />
         🥂 Ano Novo <span>(28/12 a 09/01)</span>
+      </label>
+      <label>
+        <input type="checkbox" checked={aniversarioDev} onChange={e => setAniversarioDev(e.target.checked)} />
+        🎂 Aniversário <span>(seu login)</span>
       </label>
       <div className="gt3-tema-dev-foot">
         <span>Nenhum marcado = pela data</span>

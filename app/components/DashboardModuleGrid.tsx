@@ -6,7 +6,8 @@ import type { Module } from '../lib/modules'
 import { useUser } from './UserContext'
 import { createClient } from '../lib/supabase'
 import { useTemaSazonal } from './tema/TemaSazonal'
-import { Gorro } from './tema/DecoracoesTema'
+import { Gorro, ChapeuFesta } from './tema/DecoracoesTema'
+import { useEhMeuAniversario } from './useEhMeuAniversario'
 import { estourarChampagne } from './tema/champagne'
 
 type SortMode = 'padrao' | 'az' | 'za' | 'personalizado'
@@ -37,6 +38,9 @@ export default function DashboardModuleGrid({ modules, moduleNotifs }: {
   const { profile } = useUser()
   const supabase = useMemo(() => createClient(), [])
   const tema = useTemaSazonal()
+  const aniversario = useEhMeuAniversario()
+  // Enfeite no canto do card: chapeuzinho de festa no aniversário (prioridade), gorro no Natal
+  const enfeite = aniversario ? 'chapeu' : tema === 'natal' ? 'gorro' : null
 
   const [sortMode, setSortMode] = useState<SortMode>('padrao')
   const [ordem, setOrdem] = useState<string[]>([])
@@ -263,7 +267,7 @@ export default function DashboardModuleGrid({ modules, moduleNotifs }: {
             return (
               <div
                 key={mod.id}
-                className={tema === 'natal' && !reordering ? 'gt3-card-tema' : undefined}
+                className={enfeite && !reordering ? 'gt3-card-tema' : undefined}
                 style={{ position: 'relative' }}
                 draggable={reordering}
                 onDragStart={reordering ? (e: React.DragEvent) => {
@@ -275,7 +279,8 @@ export default function DashboardModuleGrid({ modules, moduleNotifs }: {
                 onDrop={reordering ? (e: React.DragEvent) => e.preventDefault() : undefined}
                 onDragEnd={reordering ? () => setDragId(null) : undefined}
               >
-                {tema === 'natal' && !reordering && <Gorro />}
+                {enfeite === 'gorro' && !reordering && <Gorro />}
+                {enfeite === 'chapeu' && !reordering && <ChapeuFesta />}
                 {hasNotif && !reordering && (
                   <span style={{
                     position: 'absolute', top: 10, right: 10, zIndex: 1,
