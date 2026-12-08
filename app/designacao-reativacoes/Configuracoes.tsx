@@ -133,8 +133,8 @@ export default function Configuracoes() {
   const usoEmpresa = (id: string) => rea.filter(r => r.empresa_id === id).length
 
   const COLUNAS: ['empresa' | 'pessoas', string][] = [
-    ['empresa', '🏢 Docs de empresa', 'Docs de empresa'],
-    ['pessoas', '👷 Pessoas + PGR/PCMSO/LTCAT', 'Pessoas + PGR'],
+    ['empresa', '🏢 Docs de empresa'],
+    ['pessoas', '👷 Pessoas + PGR/PCMSO/LTCAT'],
   ]
 
   function excluirEmpresa(e: Empresa) {
