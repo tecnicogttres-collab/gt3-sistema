@@ -47,6 +47,7 @@ const DynQuestionarios      = dynamic(() => import('../questionarios/Questionari
 const DynCronogramas        = dynamic(() => import('../cronogramas/CronogramasClient'),             { ssr: false })
 const DynComparativoGuia   = dynamic(() => import('../comparativo-guia-fgts/ComparativoGuiaClient'), { ssr: false })
 const DynDesignacaoReprovados = dynamic(() => import('../designacao-reprovados/DesignacaoReprovadosClient'), { ssr: false })
+const DynDesignacaoReativacoes = dynamic(() => import('../designacao-reativacoes/DesignacaoReativacoesClient'), { ssr: false })
 const DynComparadorComprovantes = dynamic(() => import('../comparador-comprovantes/ComparadorComprovantesClient'), { ssr: false })
 const DynCustoServir = dynamic(() => import('../custo-servir/CustoServirClient'), { ssr: false })
 function AtasContratantesWithSuspense() {
@@ -85,6 +86,7 @@ export const MODULE_COMPONENT_MAP: Record<string, React.ComponentType> = {
   '/retorno-de-nr':         DynRetornoNR,
   '/comparativo-guia-fgts': DynComparativoGuia,
   '/designacao-reprovados': DynDesignacaoReprovados,
+  '/designacao-reativacoes': DynDesignacaoReativacoes,
   '/comparador-comprovantes': DynComparadorComprovantes,
   '/questionarios':         DynQuestionarios,
   '/cronogramas':           DynCronogramas,

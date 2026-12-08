@@ -10,6 +10,7 @@ import { useUser } from '../components/UserContext'
 import { criarCalendarioFeriados, hojeBrasil, type DiaSemExpediente } from '../lib/feriados'
 import { aniversarioParaHoje } from '../lib/aniversario'
 import EnqueteDashboardCard from './EnqueteDashboardCard'
+import ReativacoesWidget from '../designacao-reativacoes/ReativacoesWidget'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -1115,9 +1116,10 @@ export default function DashboardSidebar({ role }: { role?: string }) {
           </div>
         )}
       </div>
-      {/* ── Coluna à direita: Designação de Reprovados (só aparece quando há itens) ── */}
+      {/* ── Designações (reativações e reprovados): uma área só — quem estiver sozinha ocupa tudo, sem nenhuma ela some ── */}
+      <div className="dash-desig"><ReativacoesWidget />
       {desigPendentes.length > 0 && (
-        <div style={{ flex: '1 1 300px', maxWidth: 400, minWidth: 0, position: 'sticky', top: 0, maxHeight: 'calc(100vh - 120px)', overflowY: 'auto' }}>
+        <div style={{ minWidth: 0 }}>
           <div style={{
             background: '#fff',
             borderRadius: 8,
@@ -1203,6 +1205,7 @@ export default function DashboardSidebar({ role }: { role?: string }) {
           </div>
         </div>
       )}
+      </div>
 
       {/* ── Modal: detalhes da prioridade ──────────────────────────────────── */}
       {modalPrio && (

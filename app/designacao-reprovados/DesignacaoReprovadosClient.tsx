@@ -1256,7 +1256,7 @@ export default function DesignacaoReprovadosClient() {
     if (!confirm('Remover esta empresa?')) return
     const res = await fetch(`/api/designacao-reprovados/empresas/${id}`, { method: 'DELETE' })
     if (res.ok) { setEmpresas(prev => prev.filter(e => e.id !== id)); showToast('Empresa removida.') }
-    else showToast('Erro ao remover empresa.')
+    else { const e = await res.json().catch(() => ({})); showToast((e as { error?: string }).error ?? 'Erro ao remover empresa.') }
   }
   function iniciarEdicaoEmpresa(e: Empresa) {
     setEditEmpresaId(e.id); setEditNome(e.nome); setEditContratante(e.contratante); setEditEmail(e.email)

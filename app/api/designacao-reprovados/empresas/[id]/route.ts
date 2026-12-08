@@ -37,6 +37,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
 
   const admin = createAdminClient()
   const { error } = await admin.from('desig_empresas').delete().eq('id', id)
+  if (error?.code === '23503') return Response.json({ error: 'Empresa usada em reativações: exclua ou altere essas reativações antes.' }, { status: 400 })
   if (error) return Response.json({ error: error.message }, { status: 500 })
   return new Response(null, { status: 204 })
 }

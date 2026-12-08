@@ -285,6 +285,14 @@ export const MODULES: Module[] = [
     allowedRoles: ['colaborador', 'trainee', 'gestor', 'admin'],
   },
   {
+    id: 'designacao_reativacoes',
+    label: 'Designação de Reativações',
+    color: '#4A90D9',
+    path: '/designacao-reativacoes',
+    description: 'Revisão dos documentos de empresas reativadas (empresa e pessoas + PGR)',
+    allowedRoles: ['colaborador', 'trainee', 'gestor', 'admin'],
+  },
+  {
     id: 'comparador_comprovantes',
     label: 'Comparador de Comprovantes',
     color: '#4A90D9',

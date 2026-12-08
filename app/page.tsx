@@ -108,7 +108,7 @@ export default function DashboardPage() {
       {/* Natal: árvore · Ano Novo: taças — na faixa livre à esquerda */}
       <LateralTema />
       {/* Main content — quebra os painéis laterais para baixo quando não houver largura */}
-      <div style={{ flex: '1 1 560px', minWidth: 0, maxWidth: 960 }}>
+      <div style={{ flex: '1000 1 560px', minWidth: 0, maxWidth: 960 }}>
         {avisoFerias && (
           <style>{`
             @keyframes gt3FeriasIn {

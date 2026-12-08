@@ -335,3 +335,19 @@ textarea:focus {
     scroll-behavior: auto !important;
   }
 }
+
+/* Dashboard: área das designações pendentes (reativações e reprovados) */
+.dash-desig {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  align-items: start;
+  flex: 1 1 300px;
+  min-width: 0;
+  max-width: 640px;
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+}
+.dash-desig:empty { display: none; }
