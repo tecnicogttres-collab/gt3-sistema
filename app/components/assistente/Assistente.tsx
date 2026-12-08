@@ -203,7 +203,7 @@ export default function Assistente() {
         <div className="gt3a-msgs" ref={listaRef} aria-live="polite">
           {msgs.length === 0 && (
             <div className="gt3a-bot">
-              <p className="gt3a-lead">Olá{nome ? `, ${nome}` : ''}! Pergunte em português sobre o que o seu perfil vê no sistema.</p>
+              <p className="gt3a-lead">Olá{nome ? `, ${nome}` : ''}! Tudo bem? Em que posso ajudar?</p>
               <div className="gt3a-chips">
                 {(gestao ? CHIPS_GESTAO : CHIPS_EQUIPE).concat('O que você sabe responder?').map(c => (
                   <button type="button" key={c} className="gt3a-chip" onClick={() => enviar(c)} tabIndex={aberto ? 0 : -1}>{c}</button>
