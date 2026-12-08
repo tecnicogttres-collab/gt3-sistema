@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server'
-import { ausenciasPorUsuario, contexto, equipesDasFrentes, erro, erroBanco, notificar, registrar, validarResponsavel } from '../../lib/reativacoes-server'
+import { ausenciasPorUsuario, contexto, equipesDasFrentes, erro, erroBanco, notificar, registrar, proximoDaFila, validarResponsavel } from '../../lib/reativacoes-server'
 import { getUsuariosDesativados } from '../../lib/usuarios-desativados'
 import { AREA_KEYS, AREAS } from '../../lib/reativacoes'
 
@@ -61,6 +61,13 @@ export async function POST(req: NextRequest) {
   const data_reativacao = /^\d{4}-\d{2}-\d{2}$/.test(body.data_reativacao) ? body.data_reativacao : new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
   const obs = String(body.obs ?? '').trim().slice(0, 2000) || null
   if (!body.empresa_id) return erro('Escolha uma empresa cadastrada')
+
+  // Nome marcado automaticamente: confere se a vez ainda é dele antes de gravar
+  for (const area of AREA_KEYS) {
+    if (!body.auto?.[area] || !body[area] || body[area] === 'na') continue
+    const prox = await proximoDaFila(admin, area, data_reativacao)
+    if (prox && prox.id !== body[area]) return erro(`A fila andou: o próximo de ${AREAS[area].curto} agora é ${prox.nome}. Confira e salve de novo.`, 409)
+  }
 
   const agora = new Date().toISOString()
   const frentes: Linha[] = []

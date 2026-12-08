@@ -67,7 +67,7 @@ function Formulario({ form, setForm, fechar, salvo }: {
   async function salvar(continuar: boolean) {
     if (falta.length) return
     setSalvando(true)
-    const corpo = { empresa_id: form.empId, data_reativacao: form.data, obs: form.obs, empresa: escolha('empresa'), pessoas: escolha('pessoas') }
+    const corpo = { empresa_id: form.empId, data_reativacao: form.data, obs: form.obs, empresa: escolha('empresa'), pessoas: escolha('pessoas'), auto: { empresa: form.empresa === null, pessoas: form.pessoas === null } }
     const { erro, data } = await chamar(form.editId ? `${API}/${form.editId}` : API, form.editId ? 'PATCH' : 'POST', corpo)
     setSalvando(false)
     if (erro) { toast(erro); return }
@@ -311,6 +311,7 @@ export default function DesignacaoReativacoesClient() {
   const chamar = useCallback<Ctx['chamar']>(async (url, method, body) => {
     const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
     const data = r.status === 204 ? null : await r.json().catch(() => null)
+    if (r.status === 409) await carregar() // a fila andou: atualiza o nome marcado
     if (!r.ok) return { erro: (data as { error?: string } | null)?.error ?? 'Não foi possível salvar.', data }
     await carregar()
     return { erro: null, data }

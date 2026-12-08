@@ -4,7 +4,7 @@ import { getCaller } from './api-helpers'
 import { getUsuariosDesativados } from './usuarios-desativados'
 import { hojeBrasil } from './feriados'
 import { registroEhDe } from './ferias-aviso'
-import { AREAS, ausenciaEm, dataDeEnvio, ehGestorAdmin, fmtData, norm, type Area, type Ausencia } from './reativacoes'
+import { AREAS, ausenciaEm, dataDeEnvio, ehGestorAdmin, filaDaFrente, fmtData, norm, type Area, type Ausencia, type Reativacao } from './reativacoes'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -72,6 +72,23 @@ export async function perfisAtivos(admin: Admin) {
     getUsuariosDesativados(admin),
   ])
   return (data ?? []).filter(p => !desativados.has(p.id)).map(p => ({ id: p.id as string, nome: (p.nome as string | null)?.trim() || 'Usuário' }))
+}
+
+/** Próximo da fila agora, com o que já está gravado (várias pessoas designam ao mesmo tempo). */
+export async function proximoDaFila(admin: Admin, area: Area, dataReativacao: string): Promise<{ id: string; nome: string } | null> {
+  const [equipes, perfis, { data, error }] = await Promise.all([
+    equipesDasFrentes(admin), perfisAtivos(admin),
+    admin.from('reativacoes').select('created_at, reativacoes_frentes(area, responsavel_id)').order('created_at', { ascending: false }).limit(1000),
+  ])
+  if (error) throw new Error('Não consegui ler a fila: ' + error.message)
+  const rea = (data ?? []).map(r => ({
+    created_at: r.created_at,
+    frentes: { [area]: { responsavel_id: (r.reativacoes_frentes as { area: string; responsavel_id: string | null }[]).find(f => f.area === area)?.responsavel_id ?? null } },
+  })) as unknown as Reativacao[]
+  const ausencias = await ausenciasPorUsuario(admin, perfis)
+  const dia = dataDeEnvio(dataReativacao, hojeBrasil())
+  const fila = filaDaFrente(area, perfis.filter(p => equipes[area].has(p.id)) as Parameters<typeof filaDaFrente>[1], rea)
+  return fila.find(p => !ausenciaEm(ausencias, p.id, dia)) ?? null
 }
 
 /** Confere equipe da frente e disponibilidade no calendário. */
