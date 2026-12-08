@@ -55,12 +55,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const c = await contexto()
   if (!c) return erro('Não autenticado', 401)
-  const { admin, userId, gestao } = c
-
-  if (!gestao) {
-    const { data } = await admin.from('reativacoes_pertinencia').select('pode_designar').eq('usuario_id', userId).maybeSingle()
-    if (!data?.pode_designar) return erro('Você não está liberado para designar reativações', 403)
-  }
+  const { admin, userId } = c
 
   const body = await req.json()
   const data_reativacao = /^\d{4}-\d{2}-\d{2}$/.test(body.data_reativacao) ? body.data_reativacao : new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })

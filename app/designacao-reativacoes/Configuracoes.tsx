@@ -4,7 +4,7 @@
 
 import { useState } from 'react'
 import { useRea, Avatar, Modal } from './comum'
-import { AREAS, AREA_KEYS, norm, type AjusteTipo, type Area, type Empresa, type Pertinencia } from '../lib/reativacoes'
+import { AREAS, AREA_KEYS, norm, type AjusteTipo, type Area, type Empresa } from '../lib/reativacoes'
 
 const API = '/api/designacao-reativacoes'
 const API_EMPRESAS = '/api/designacao-reprovados/empresas'
@@ -132,17 +132,10 @@ export default function Configuracoes() {
   const pendencias = (id: string) => rea.reduce((n, r) => n + AREA_KEYS.filter(a => r.frentes[a].responsavel_id === id && r.frentes[a].status === 'pendente').length, 0)
   const usoEmpresa = (id: string) => rea.filter(r => r.empresa_id === id).length
 
-  const COLUNAS: [keyof Omit<Pertinencia, 'usuario_id'>, string, string][] = [
-    ['pode_designar', '✍️ Pode designar', 'pode designar'],
+  const COLUNAS: ['empresa' | 'pessoas', string][] = [
     ['empresa', '🏢 Docs de empresa', 'Docs de empresa'],
     ['pessoas', '👷 Pessoas + PGR/PCMSO/LTCAT', 'Pessoas + PGR'],
   ]
-
-  async function marcar(id: string, nome: string, campo: keyof Omit<Pertinencia, 'usuario_id'>, rotulo: string) {
-    const valor = !pert(id)?.[campo]
-    const { erro } = await chamar(`${API}/pertinencia`, 'POST', { usuario_id: id, campo, valor })
-    toast(erro ?? `${nome}: ${rotulo} ${valor ? 'ativado' : 'desativado'}`)
-  }
 
   function excluirEmpresa(e: Empresa) {
     const n = usoEmpresa(e.id)
@@ -165,7 +158,7 @@ export default function Configuracoes() {
     <div className="cfg" style={{ maxWidth: 1180 }}>
       <section className="pnl">
         <h3>👥 Matriz de pertinência</h3>
-        <p className="sub">Quem pode designar é marcado aqui{!gestao && <b> (somente gestor e admin)</b>}. As colunas <b>Docs de empresa</b> e <b>Pessoas + PGR</b> vêm da matriz da Designação de Reprovados (setores Empresas e Pessoas) e se alteram lá. Exceção: Rodrigo Balem não entra em Docs de empresa.</p>
+        <p className="sub">Qualquer usuário pode designar. As colunas <b>Docs de empresa</b> e <b>Pessoas + PGR</b> vêm da matriz da Designação de Reprovados (setores Empresas e Pessoas) e se alteram lá. Exceção: Rodrigo Balem não entra em Docs de empresa.</p>
         <div className="scroll">
           <table className="stack">
             <thead><tr><th>Usuário</th>{COLUNAS.map(c => <th key={c[0]} className="c">{c[1]}</th>)}<th className="c">Pendências</th></tr></thead>
@@ -173,9 +166,9 @@ export default function Configuracoes() {
               {usuarios.filter(u => u.ativo).map(u => (
                 <tr key={u.id}>
                   <td><div className="who"><Avatar id={u.id} /><div>{u.nome}<div className="meta">{u.papel}</div></div></div></td>
-                  {COLUNAS.map(([campo, titulo, rotulo]) => (
+                  {COLUNAS.map(([campo, titulo]) => (
                     <td key={campo} className="c" data-l={titulo}>
-                      <button className={`tg${pert(u.id)?.[campo] ? ' on' : ''}`} disabled={!gestao || campo !== 'pode_designar'} onClick={() => void marcar(u.id, u.nome, campo, rotulo)} aria-label={titulo} />
+                      <button className={`tg${pert(u.id)?.[campo] ? ' on' : ''}`} disabled aria-label={titulo} />
                     </td>
                   ))}
                   <td className="c" data-l="Pendências">{pendencias(u.id) || '—'}</td>
@@ -184,7 +177,7 @@ export default function Configuracoes() {
             </tbody>
           </table>
         </div>
-        <p className="sub" style={{ margin: '10px 0 0' }}>Gestor e admin sempre podem designar e tratar qualquer frente, mesmo sem marcação.</p>
+        <p className="sub" style={{ margin: '10px 0 0' }}>Gestor e admin podem tratar qualquer frente, mesmo sem marcação.</p>
       </section>
 
       <section className="pnl">

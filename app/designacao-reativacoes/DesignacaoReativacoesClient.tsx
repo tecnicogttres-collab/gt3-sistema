@@ -347,11 +347,10 @@ export default function DesignacaoReativacoesClient() {
   const usuarios = dados?.usuarios ?? []
   const pert = (id: string) => pertinencia.find(p => p.usuario_id === id)
   const meuPert = pert(me)
-  const podeCriar = gestao || !!meuPert?.pode_designar
   const minhasPendentes = rea.reduce((n, r) => n + AREA_KEYS.filter(a => r.frentes[a].responsavel_id === me && r.frentes[a].status === 'pendente').length, 0)
   const login = (profile?.usuario || profile?.email?.split('@')[0] || '').trim().toLowerCase()
   const tab = tabEscolhida ?? (ABREM_VISAO_GERAL.includes(login) ? 'vg' : 'cx')
-  const dir = dirEscolhida ?? ((meuPert?.empresa || meuPert?.pessoas || !podeCriar) ? 'para' : 'por')
+  const dir = dirEscolhida ?? ((meuPert?.empresa || meuPert?.pessoas) ? 'para' : 'por')
 
   function mudarTab(t: 'vg' | 'cx' | 'cfg') {
     if (form && !form.editId && (form.empQ || form.empresa || form.pessoas || form.obs)) {
@@ -402,7 +401,7 @@ export default function DesignacaoReativacoesClient() {
             {dados && (
               <div className="row">
                 {rascunho && !form && <button className="btn2" onClick={() => { setForm(rascunho); setRascunho(null) }}>↩ Retomar — {rascunho.empQ || 'rascunho'}</button>}
-                {podeCriar && <button className="btn gold" onClick={nova}>+ Nova reativação</button>}
+                <button className="btn gold" onClick={nova}>+ Nova reativação</button>
               </div>
             )}
           </div>
