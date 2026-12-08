@@ -1,0 +1,96 @@
+/* Assistente GT3 — botão flutuante e painel de chat (visual do protótipo, tokens do GT3) */
+.gt3a { --esc: #1E3A6E; --azul: #2A4F96; --ouro: #D1AE6E; --bg: #F4F6FA; --card: #FFFFFF; --line: #E2E8F0; --ink: #1F2937; --mut: #6B7280; --verm: #C53030; --verde: #2A4F96; --ambar: #FFF6E8; --ambar-t: #8A5A12; font-family: inherit; }
+
+.gt3a-fab { position: fixed; right: 20px; width: 58px; height: 58px; border-radius: 50%; border: 0; background: var(--fundo-fab, radial-gradient(circle at 30% 25%, #3C66B4, #1E3A6E 70%)); color: var(--ouro); display: grid; place-items: center; cursor: pointer; box-shadow: 0 0 0 2px var(--ouro), 0 8px 22px rgba(31,59,115,.35); z-index: 900; transition: transform .25s, opacity .25s, bottom .25s; }
+.gt3a-fab:hover { transform: translateY(-2px); }
+.gt3a-fab:focus-visible { outline: 3px solid var(--ouro); outline-offset: 3px; }
+.gt3a-fab .gt3a-mascote { width: 52px; height: 52px; overflow: visible; }
+.gt3a[data-clima="natal"] { --fundo-fab: radial-gradient(circle at 30% 25%, #2E8B57, #0F4D2E 70%); }
+.gt3a[data-clima="anonovo"] { --fundo-fab: radial-gradient(circle at 30% 25%, #3B3A7A, #12122E 70%); }
+.gt3a[data-clima="aniversario"] { --fundo-fab: radial-gradient(circle at 30% 25%, #8B5CC4, #4C2A78 70%); }
+.gt3a-olhos { transform-origin: 32px 33px; animation: gt3a-pisca 5s infinite; }
+.gt3a-chama { transform-origin: 32px 15px; animation: gt3a-chama .9s ease-in-out infinite alternate; }
+.gt3a-brilho { animation: gt3a-brilho 1.6s ease-in-out infinite alternate; }
+@keyframes gt3a-pisca { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+@keyframes gt3a-chama { from { transform: scale(1) rotate(-3deg); } to { transform: scale(1.12) rotate(3deg); } }
+@keyframes gt3a-brilho { from { opacity: .25; } to { opacity: 1; } }
+.gt3a-fab .gt3a-dica { position: absolute; right: 68px; white-space: nowrap; background: var(--esc); color: #fff; font-size: 12px; padding: 5px 10px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.gt3a-fab:hover .gt3a-dica, .gt3a-fab:focus-visible .gt3a-dica { opacity: 1; }
+.gt3a-fab.aberto { opacity: 0; pointer-events: none; transform: scale(.8); }
+
+.gt3a-chat { position: fixed; right: 20px; bottom: 20px; width: 410px; height: min(660px, calc(100vh - 40px)); background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 18px 48px rgba(0,0,0,.22); display: flex; flex-direction: column; overflow: hidden; z-index: 901; transform: translateY(16px) scale(.98); opacity: 0; pointer-events: none; transition: transform .25s, opacity .25s; }
+.gt3a-chat.aberto { transform: none; opacity: 1; pointer-events: auto; }
+.gt3a-cab { background: var(--esc); color: #fff; display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 14px; }
+.gt3a-av { width: 38px; height: 38px; border-radius: 50%; background: var(--fundo-fab, #2A4F96); display: grid; place-items: center; flex: none; }
+.gt3a-av .gt3a-mascote { width: 33px; height: 33px; overflow: visible; }
+.gt3a-cab strong { display: block; font-size: 14px; }
+.gt3a-cab small { display: block; font-size: 11.5px; opacity: .8; }
+.gt3a-fechar { margin-left: auto; background: transparent; border: 0; color: #fff; width: 44px; height: 44px; border-radius: 10px; cursor: pointer; font-size: 20px; }
+.gt3a-fechar:hover { background: rgba(255,255,255,.12); }
+.gt3a-fechar:focus-visible { outline: 2px solid var(--ouro); }
+
+.gt3a-msgs { flex: 1; overflow-y: auto; padding: 14px; background: var(--bg); display: flex; flex-direction: column; gap: 10px; }
+.gt3a-eu { align-self: flex-end; background: var(--azul); color: #fff; padding: 8px 12px; border-radius: 14px; border-bottom-right-radius: 4px; max-width: 85%; font-size: 14px; overflow-wrap: anywhere; }
+.gt3a-bot { align-self: flex-start; background: var(--card); border: 1px solid var(--line); border-radius: 14px; border-bottom-left-radius: 4px; padding: 10px 12px; width: 90%; max-width: 90%; font-size: 13.5px; color: var(--ink); }
+.gt3a-bot.nao { border-color: var(--verm); }
+.gt3a-bot.negado { border-color: #F8D9A6; }
+.gt3a-cont { font-size: 11px; color: var(--azul); margin-bottom: 4px; }
+.gt3a-lead { margin: 0 0 8px; font-size: 14px; }
+.gt3a-lead b { font-weight: 700; }
+.gt3a-aviso { font-size: 12.5px; background: var(--ambar); color: var(--ambar-t); border-radius: 8px; padding: 6px 9px; margin-bottom: 8px; font-weight: 500; }
+.gt3a-tit { font-size: 13px; font-weight: 600; color: var(--mut); }
+.gt3a-big { font-size: 25px; font-weight: 700; line-height: 1.2; margin: 2px 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.gt3a-sub { color: var(--mut); font-size: 13px; margin: 4px 0; }
+.gt3a-txt { margin: 4px 0; }
+.gt3a-bars { display: grid; gap: 5px; margin: 8px 0; }
+.gt3a-bar { display: grid; grid-template-columns: minmax(0, 8.5em) minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 12px; }
+.gt3a-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt3a-bar i { height: 10px; border-radius: 5px; background: var(--azul); display: block; }
+.gt3a-bar b { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gt3a-list { list-style: none; margin: 8px 0 2px; padding: 0; }
+.gt3a-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.gt3a-list li:first-child { border-top: 0; }
+.gt3a-sec-tit { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .6px; color: var(--azul); border-bottom: 2px solid var(--ouro); padding-bottom: 3px; margin: 4px 0 6px; }
+.gt3a-secao { margin: 4px 0 12px; }
+.gt3a-sec-tit.principal ~ .gt3a-secao { margin-top: 14px; }
+.gt3a-list li.atrasado > span::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--verm); margin-right: 6px; vertical-align: 1px; }
+.gt3a-list b { font-weight: 600; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.gt3a-list small { grid-column: 1 / -1; color: var(--mut); font-size: 12px; white-space: pre-line; overflow-wrap: anywhere; }
+.gt3a-mais { background: none; border: 0; color: var(--azul); font-size: 12px; cursor: pointer; padding: 4px 0; min-height: 28px; }
+.gt3a-src { margin-top: 8px; padding-top: 7px; border-top: 1px dashed var(--line); font-size: 11.5px; color: var(--mut); }
+.gt3a-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.gt3a-chip { border: 1px solid var(--line); background: var(--card); color: var(--azul); border-radius: 999px; padding: 6px 11px; font-size: 12.5px; cursor: pointer; min-height: 32px; }
+.gt3a-chip:hover { border-color: var(--azul); }
+.gt3a-chip:focus-visible { outline: 2px solid var(--ouro); }
+.gt3a-pensando { align-self: flex-start; color: var(--mut); font-size: 13px; padding: 4px 2px; }
+
+.gt3a-form { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line); background: var(--card); }
+.gt3a-input { flex: 1; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; outline: none; min-height: 44px; color: var(--ink); background: #fff; }
+.gt3a-input:focus { border-color: var(--ouro); box-shadow: 0 0 0 3px rgba(209,174,110,.3); }
+.gt3a-enviar { width: 44px; height: 44px; border-radius: 12px; border: 0; background: var(--azul); color: #fff; cursor: pointer; display: grid; place-items: center; flex: none; }
+.gt3a-enviar:disabled { opacity: .5; cursor: default; }
+.gt3a-enviar:focus-visible { outline: 2px solid var(--ouro); outline-offset: 2px; }
+.gt3a-rodape { font-size: 11px; color: var(--mut); text-align: center; padding: 0 10px 8px; background: var(--card); }
+
+@media (max-width: 640px) {
+  .gt3a-fab { right: 14px; width: 46px; height: 46px; opacity: .92; }
+  .gt3a-fab .gt3a-mascote { width: 41px; height: 41px; }
+  .gt3a-fab .gt3a-dica { display: none; }
+  .gt3a-fab.some { transform: translateY(90px); opacity: 0; pointer-events: none; }
+  .gt3a-chat { inset: 0; width: auto; height: auto; border-radius: 0; border: 0; transform: translateY(100%); opacity: 1; }
+  .gt3a-chat.aberto { transform: none; }
+  .gt3a-bot { width: 95%; max-width: 95%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gt3a-fab, .gt3a-chat { transition: none; }
+  .gt3a-olhos, .gt3a-chama, .gt3a-brilho { animation: none; }
+}
+
+/* atalhos: linha clicável e botão principal "Abrir…" */
+.gt3a-link { color: var(--azul); text-decoration: none; font-weight: 600; overflow-wrap: anywhere; }
+.gt3a-link:hover { text-decoration: underline; }
+.gt3a-link:focus-visible { outline: 2px solid var(--ouro); outline-offset: 2px; border-radius: 3px; }
+.gt3a-list li.atrasado > .gt3a-link::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--verm); margin-right: 6px; vertical-align: 1px; }
+.gt3a-acao { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; background: var(--azul); color: #fff; text-decoration: none; border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 600; min-height: 36px; }
+.gt3a-acao:hover { filter: brightness(1.08); }
+.gt3a-acao:focus-visible { outline: 2px solid var(--ouro); outline-offset: 2px; }

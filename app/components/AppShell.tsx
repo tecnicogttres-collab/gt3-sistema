@@ -9,6 +9,8 @@ import Tabbar from './Tabbar'
 import CsTimerFloat from '../custo-servir/CsTimerFloat'
 import CsAmostraAviso from '../custo-servir/CsAmostraAviso'
 import PdiPopupAviso from '../pdi/PdiPopupAviso'
+import Assistente from './assistente/Assistente'
+import { ASSISTENTE_PARA_TODOS } from '../lib/assistente/permissoes'
 import type { Role } from '../lib/modules'
 import { useUser } from './UserContext'
 import { useModules } from './ModulesContext'
@@ -1106,9 +1108,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <CsAmostraAviso />
           {/* PDI: pop-ups de acompanhamento configurados pela gestão no PDI da pessoa */}
           <PdiPopupAviso />
+          {/* Assistente GT3: botão flutuante "Perguntar ao sistema" (bot de regras, sem IA) */}
+          {(ASSISTENTE_PARA_TODOS || profile?.papel === 'admin') && <Assistente />}
 
           {pathname === '/' && (
-            <div style={{
+            <div data-assistente-evitar style={{
               position: 'absolute', bottom: 0,
               left: 0, right: 0, zIndex: 100,
             }}>

@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useUser } from '../components/UserContext'
 import { createClient } from '../lib/supabase'
+// Etapas, progresso e cor de atraso: compartilhados com o Assistente GT3
+import { GUIAS, ESTADOS, etapasAplicaveis, calcProgresso, nivelPrazo, semAvanco, diasDesde, DIAS_SEM_AVANCO, DIAS_LARANJA, DIAS_VERMELHO, type EtapaId, type EtapaEstado, type Etapas, type Guia, type GuiaEtapa, type NivelPrazo } from '../lib/terceiras-status'
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -10,12 +12,6 @@ type Contratante = { id: string; nome: string; requer_cc: boolean }
 
 type EmailLink = { id: string; title: string; category: string; subject: string; file_name: string | null }
 
-type EtapaId = 'gt0100' | 'cc_notif' | 'pasta_rede' | 'gt0180' | 'cnpj_liberado' | 'gt8005' | 'email'
-type EtapaEstado =
-  | 'pendente' | 'ok' | 'na' | 'sob_demanda' | 'mensal'
-  | 'validar' | 'validado' | 'nao_liberado' | 'liberado' | 'nao_evoluiu'
-
-type Etapas = Partial<Record<EtapaId, EtapaEstado>>
 
 type HistEntry = { id: string; ts: string; who: string; what: string }
 
@@ -39,54 +35,9 @@ type Terceira = {
 
 // ─── Constantes ────────────────────────────────────────────────────────────────
 
-type GuiaEtapa = { id: EtapaId; label: string; estados: EtapaEstado[]; condicional?: boolean; reqGestor?: boolean }
-type Guia = { id: string; label: string; etapas: GuiaEtapa[] }
-
-const GUIAS: Guia[] = [
-  {
-    id: 'cadastro', label: 'Cadastro', etapas: [
-      { id: 'gt0100',        label: 'GT0100',           estados: ['pendente', 'ok', 'na'] },
-      { id: 'cc_notif',      label: 'CC / Notificação', estados: ['pendente', 'ok', 'na'], condicional: true },
-      { id: 'pasta_rede',    label: 'Pasta Rede',       estados: ['pendente', 'ok', 'na'] },
-      { id: 'gt0180',        label: 'GT0180',           estados: ['pendente', 'sob_demanda', 'mensal', 'na', 'validado'] },
-      { id: 'cnpj_liberado', label: 'CNPJ Liberado',    estados: ['nao_liberado', 'liberado', 'na'] },
-      { id: 'gt8005',        label: 'Cadastro GT8005',  estados: ['pendente', 'ok', 'na'] },
-    ],
-  },
-  {
-    id: 'contato', label: 'Contato inicial', etapas: [
-      { id: 'email', label: 'Recebeu e-mail', estados: ['pendente', 'ok', 'na'] },
-    ],
-  },
-]
-
-type EstadoInfo = { label: string; ico: string; completa: boolean; color: string; bg: string }
-const ESTADOS: Record<EtapaEstado, EstadoInfo> = {
-  pendente:     { label: 'Pendente',           ico: '○',  completa: false, color: '#d97706', bg: '#fef3c7' },
-  ok:           { label: 'OK',                 ico: '✓',  completa: true,  color: '#16a34a', bg: '#dcfce7' },
-  na:           { label: 'Não aplica',         ico: '—',  completa: true,  color: '#6b7280', bg: '#f3f4f6' },
-  sob_demanda:  { label: 'Sob demanda',        ico: '✓',  completa: true,  color: '#16a34a', bg: '#dcfce7' },
-  mensal:       { label: 'Mensal',             ico: '↻',  completa: true,  color: '#2563eb', bg: '#dbeafe' },
-  validar:      { label: 'Aguard. validação',  ico: '⏳', completa: false, color: '#7c3aed', bg: '#ede9fe' },
-  validado:     { label: 'Validado',           ico: '✓✓', completa: true,  color: '#2563eb', bg: '#dbeafe' },
-  nao_liberado: { label: 'Não liberado',       ico: '○',  completa: false, color: '#d97706', bg: '#fef3c7' },
-  liberado:     { label: 'Liberado',           ico: '✓',  completa: true,  color: '#16a34a', bg: '#dcfce7' },
-  nao_evoluiu:  { label: 'Não evoluiu',        ico: '✕',  completa: false, color: '#dc2626', bg: '#fee2e2' },
-}
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
-function etapasAplicaveis(t: Terceira): GuiaEtapa[] {
-  const requerCC = !!t.contratante?.requer_cc
-  return GUIAS.flatMap(g => g.etapas.filter(e => !e.condicional || requerCC))
-}
-
-function calcProgresso(t: Terceira): number {
-  const etapas = etapasAplicaveis(t)
-  const total = etapas.length
-  const ok = etapas.filter(e => ESTADOS[t.etapas[e.id] ?? 'pendente']?.completa).length
-  return total === 0 ? 0 : Math.round((ok / total) * 100)
-}
 
 function statusGuia(t: Terceira, guia: Guia): 'ok' | 'validar' | 'pendente' {
   const requerCC = !!t.contratante?.requer_cc
@@ -110,43 +61,12 @@ function fmtDataHora(d: string | null): string {
   return dt.toLocaleDateString('pt-BR') + ' ' + dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 }
 
-// Cor por tempo sem avanço (dias desde o cadastro, ativa e < 100%):
-//   5+ amarelo · 10+ laranja · 15+ vermelho
-// Empresas marcadas como "sem controle de prazo" ficam em lilás e fora dessa regra.
-const DIAS_SEM_AVANCO = 5  // limiar para entrar na contagem (amarelo)
-const DIAS_LARANJA = 10
-const DIAS_VERMELHO = 15
-
-function diasDesde(dateStr: string | null): number {
-  if (!dateStr) return 0
-  const base = new Date(dateStr.slice(0, 10) + 'T00:00:00')
-  if (isNaN(base.getTime())) return 0
-  return Math.floor((Date.now() - base.getTime()) / 86400000)
-}
-
-type NivelPrazo = 'normal' | 'amarelo' | 'laranja' | 'vermelho' | 'sem_prazo'
-
-function nivelPrazo(t: Terceira): NivelPrazo {
-  if (t.sem_prazo) return 'sem_prazo'
-  if (t.status !== 'ativo' || calcProgresso(t) >= 100) return 'normal'
-  const d = diasDesde(t.data)
-  if (d >= DIAS_VERMELHO) return 'vermelho'
-  if (d >= DIAS_LARANJA) return 'laranja'
-  if (d >= DIAS_SEM_AVANCO) return 'amarelo'
-  return 'normal'
-}
 
 const NIVEL_INFO: Record<Exclude<NivelPrazo, 'normal'>, { border: string; bg: string; bgHover: string; text: string }> = {
   amarelo:   { border: '#CA8A04', bg: '#FEFCE8', bgHover: '#FEF9C3', text: '#A16207' },
   laranja:   { border: '#EA580C', bg: '#FFF7ED', bgHover: '#FFEDD5', text: '#C2410C' },
   vermelho:  { border: '#DC2626', bg: '#FFF5F5', bgHover: '#FFECEC', text: '#DC2626' },
   sem_prazo: { border: '#9333EA', bg: '#FAF5FF', bgHover: '#F3E8FF', text: '#7E22CE' },
-}
-
-// "Parada": tem cor de atraso por dias (amarelo/laranja/vermelho). Exclui as sem prazo.
-function semAvanco(t: Terceira): boolean {
-  const n = nivelPrazo(t)
-  return n === 'amarelo' || n === 'laranja' || n === 'vermelho'
 }
 
 // Ordem padrão das colunas de etapas + lookup por id (para reordenação)

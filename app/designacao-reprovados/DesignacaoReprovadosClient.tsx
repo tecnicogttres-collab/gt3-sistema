@@ -466,6 +466,9 @@ function DistribuicaoHistorico({ resolvido, excluido, semDefinicao }: { resolvid
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
+/** Muda a cada gravação feita na tela: uma recarga pedida antes dela traz dado velho e desfaria o clique. */
+let versaoDados = 0
+
 export default function DesignacaoReprovadosClient() {
   const { profile } = useUser()
   const userId = profile?.id ?? ''
@@ -483,7 +486,9 @@ export default function DesignacaoReprovadosClient() {
   // Deep-link do widget do dashboard (/designacao-reprovados?caixa=1) — cai direto na Minha
   // Caixa. Lido no estado inicial (não em efeito) porque só importa no primeiro carregamento.
   const searchParams = useSearchParams()
-  const vemDeDeepLink = searchParams.get('caixa') === '1'
+  // Link direto para uma designação (?d=<id>), usado pelo Assistente GT3 — ver efeito "linkDesig" abaixo.
+  const linkDesig = searchParams.get('d')
+  const vemDeDeepLink = searchParams.get('caixa') === '1' || !!linkDesig
   const [tab, setTab] = useState<'geral' | 'caixa' | 'config'>(
     () => (vemDeDeepLink ? 'caixa' : 'geral')
   )
@@ -578,6 +583,32 @@ export default function DesignacaoReprovadosClient() {
   const [filtroSituacoes, setFiltroSituacoes]     = useState<string[]>([])
   const [filtroTratativas, setFiltroTratativas]   = useState<Tratativa[]>([])
   const [filtroResponsaveis, setFiltroResponsaveis] = useState<string[]>([])
+  // ?d=<id>: abre a Visão geral na lista certa (Ativas/Histórico), no primeiro responsável, com o grupo
+  // (dia + empresa) aberto, rola até o card e o destaca por alguns segundos. Roda de novo se o link mudar
+  // com o módulo já aberto (abas ficam em cache).
+  const [destaqueDesig, setDestaqueDesig] = useState<string | null>(null)
+  const linkDesigFeito = useRef<string | null>(null)
+  useEffect(() => {
+    if (!linkDesig) { linkDesigFeito.current = null; return }
+    if (loading || linkDesigFeito.current === linkDesig) return
+    const d = designacoes.find(x => x.id === linkDesig)
+    if (!d) return
+    linkDesigFeito.current = linkDesig
+    const grupoKey = d.data_verificacao + '|' + d.empresa.trim().toLowerCase()
+    const t = window.setTimeout(() => {
+      setTab('geral')
+      setGeralSub(finalizada(d.tratativa) ? 'historico' : 'ativas')
+      setBusca(''); setFiltroSetores([]); setFiltroSituacoes([]); setFiltroTratativas([]); setFiltroResponsaveis([])
+      setGeralColaborador(d.responsaveis[0] ?? null)
+      setGeralAberto(grupoKey)
+      setDestaqueDesig(d.id)
+      window.setTimeout(() => document.querySelector(`[data-desig="${CSS.escape(d.id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150)
+      window.setTimeout(() => setDestaqueDesig(null), 6000)
+      // limpa o ?d= para o mesmo link funcionar de novo
+      window.history.replaceState(window.history.state, '', window.location.pathname)
+    }, 0)
+    return () => window.clearTimeout(t)
+  }, [linkDesig, loading, designacoes])
 
   // ── Config ──
   const [novoSetorNome, setNovoSetorNome]     = useState('')
@@ -640,15 +671,24 @@ export default function DesignacaoReprovadosClient() {
     showToast('E-mail copiado.')
   }
 
+  function aplicarGravacao(updated: Designacao) {
+    versaoDados++
+    setDesignacoes(prev => prev.map(d => d.id === updated.id ? updated : d))
+  }
+
   // ── Realtime: designações atualizam na hora (INSERT/UPDATE/DELETE de qualquer usuário) ──
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null
     const recarregar = () => {
       if (timer) clearTimeout(timer)
       timer = setTimeout(() => {
+        const versao = versaoDados
         fetch('/api/designacao-reprovados', { cache: 'no-store' })
           .then(r => r.ok ? r.json() : null)
-          .then(d => { if (Array.isArray(d)) setDesignacoes(d) })
+          .then(d => {
+            if (versao !== versaoDados) recarregar()
+            else if (Array.isArray(d)) setDesignacoes(d)
+          })
           .catch(() => {})
       }, 150)
     }
@@ -725,7 +765,7 @@ export default function DesignacaoReprovadosClient() {
     })
     if (res.ok) {
       const updated: Designacao = await res.json()
-      setDesignacoes(prev => prev.map(d => d.id === id ? updated : d))
+      aplicarGravacao(updated)
     }
   }
 
@@ -974,17 +1014,27 @@ export default function DesignacaoReprovadosClient() {
   }
 
   // ── Minha caixa: ações ──
+  const [enviandoCiencia, setEnviandoCiencia] = useState<string[]>([])
   async function darCiencia(id: string) {
-    const res = await fetch(`/api/designacao-reprovados/${id}`, {
+    if (enviandoCiencia.includes(id)) return
+    setEnviandoCiencia(prev => [...prev, id])
+    const enviar = () => fetch(`/api/designacao-reprovados/${id}`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ciencia' }),
     })
-    if (res.ok) {
-      const updated: Designacao = await res.json()
-      setDesignacoes(prev => prev.map(d => d.id === id ? updated : d))
-      showToast('Ciente e e-mail enviado — o item passa para em andamento.')
-    } else {
-      const e = await res.json().catch(() => ({}))
-      showToast((e as { error?: string }).error ?? 'Erro ao registrar ciência.')
+    try {
+      let res = await enviar().catch(() => null)
+      if (!res || res.status >= 500) res = await enviar()
+      if (res.ok) {
+        aplicarGravacao(await res.json() as Designacao)
+        showToast('Ciente e e-mail enviado — o item passa para em andamento.')
+      } else {
+        const e = await res.json().catch(() => ({}))
+        showToast((e as { error?: string }).error ?? 'Erro ao registrar ciência.')
+      }
+    } catch {
+      showToast('Sem conexão: a ciência não foi registrada. Tente de novo.')
+    } finally {
+      setEnviandoCiencia(prev => prev.filter(x => x !== id))
     }
   }
   /** Bolinha "ligação feita": guarda data/hora e quem marcou. Alterna. */
@@ -994,7 +1044,7 @@ export default function DesignacaoReprovadosClient() {
     })
     if (res.ok) {
       const updated: Designacao = await res.json()
-      setDesignacoes(prev => prev.map(d => d.id === id ? updated : d))
+      aplicarGravacao(updated)
       showToast(ligar ? 'Ligação ou WhatsApp registrado.' : 'Ligação ou WhatsApp desmarcado.')
     } else {
       const e = await res.json().catch(() => ({}))
@@ -1007,7 +1057,7 @@ export default function DesignacaoReprovadosClient() {
     })
     if (res.ok) {
       const updated: Designacao = await res.json()
-      setDesignacoes(prev => prev.map(d => d.id === id ? updated : d))
+      aplicarGravacao(updated)
       setFinalForm(null)
       showToast('Atualizado para ' + TRAT_LABEL[novo] + '.')
     } else {
@@ -1022,7 +1072,7 @@ export default function DesignacaoReprovadosClient() {
     })
     if (res.ok) {
       const updated: Designacao = await res.json()
-      setDesignacoes(prev => prev.map(d => d.id === id ? updated : d))
+      aplicarGravacao(updated)
       setFinalForm(null)
       showToast(obs.trim() ? 'Observação salva.' : 'Observação removida.')
     } else {
@@ -1038,7 +1088,7 @@ export default function DesignacaoReprovadosClient() {
     })
     if (res.ok) {
       const updated: Designacao = await res.json()
-      setDesignacoes(prev => prev.map(d => d.id === id ? updated : d))
+      aplicarGravacao(updated)
       setRetornoForm(null)
       showToast(ligar ? 'Marcado: empresa retornou.' : 'Retorno desmarcado.')
     } else {
@@ -1326,9 +1376,10 @@ export default function DesignacaoReprovadosClient() {
     // Itens ativos ganham cor de urgência conforme os dias desde a designação (azul → laranja → vermelho).
     const urg = finalizada(d.tratativa) ? null : urgenciaDesig(d.data_verificacao)
     return (
-      <div key={d.id} style={{
+      <div key={d.id} data-desig={d.id} style={{
         background: urg ? urg.bg : SURF, border: `1px solid ${urg ? urg.border : BORDER}`, borderLeft: `4px solid ${urg ? urg.fg : TRAT_COLORS[d.tratativa]}`,
-        borderRadius: RADIUS, padding: '16px 18px', marginBottom: 12, boxShadow: SHADOW,
+        borderRadius: RADIUS, padding: '16px 18px', marginBottom: 12, boxShadow: destaqueDesig === d.id ? `0 0 0 3px ${ACCENT}, ${SHADOW}` : SHADOW,
+        scrollMarginTop: 16, transition: 'box-shadow .3s',
         opacity: finalizada(d.tratativa) ? .78 : 1,
       }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 10, flexWrap: 'wrap' }}>
@@ -1422,25 +1473,13 @@ export default function DesignacaoReprovadosClient() {
           </div>
         )}
 
-        {/* Registro automático de cada e-mail gerado (.eml / Outlook) — data/hora + quem gerou. */}
-        {contatos.length > 0 && (
-          <div style={{ marginBottom: 12, background: '#EFF6FF', border: '1px solid #BFDBFE', borderLeft: '4px solid #2D8FD5', borderRadius: 8, padding: '9px 12px', color: '#1E3A5F' }}>
-            <div style={{ fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.6px', marginBottom: 4 }}>📨 Observação de contato</div>
-            {contatos.map((c, i) => (
-              <div key={i} style={{ fontSize: 12.5, lineHeight: 1.6 }}>
-                Empresa contatada sobre a reprovação em <b>{fmtDataHoraLig(c.em)}</b> · {getUsuarioNome(c.por)}
-              </div>
-            ))}
-          </div>
-        )}
-
         {podeTratar && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             {souCriador && !souResponsavel && (
               <span title="Você designou este item — pode acompanhar e atualizar a tratativa" style={{ fontSize: 11, fontWeight: 700, color: PRIMARY, background: PRIMARY_SOFT, borderRadius: 999, padding: '4px 10px' }}>📤 Designado por você</span>
             )}
             {souResponsavel && (!jaCiente ? (
-              <button onClick={() => darCiencia(d.id)} style={sm(btnPrimary)}>✓ Ciente e e-mail enviado</button>
+              <button onClick={() => darCiencia(d.id)} disabled={enviandoCiencia.includes(d.id)} style={{ ...sm(btnPrimary), ...(enviandoCiencia.includes(d.id) ? { opacity: .65, cursor: 'wait' } : null) }}>{enviandoCiencia.includes(d.id) ? '⏳ Registrando…' : '✓ Ciente e e-mail enviado'}</button>
             ) : (
               <span style={{ fontSize: 12, color: TRAT_COLORS.resolvido, fontWeight: 600 }}>✓ Ciente e e-mail enviado</span>
             ))}
@@ -1498,6 +1537,18 @@ export default function DesignacaoReprovadosClient() {
                 🔁 Marcar retorno da empresa
               </button>
             )}
+          </div>
+        )}
+
+        {/* Registro automático de cada e-mail gerado (.eml / Outlook) — data/hora + quem gerou. */}
+        {contatos.length > 0 && (
+          <div style={{ marginTop: 12, background: '#EFF6FF', border: '1px solid #BFDBFE', borderLeft: '4px solid #2D8FD5', borderRadius: 8, padding: '9px 12px', color: '#1E3A5F' }}>
+            <div style={{ fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.6px', marginBottom: 4 }}>📨 Observação de contato</div>
+            {contatos.map((c, i) => (
+              <div key={i} style={{ fontSize: 12.5, lineHeight: 1.6 }}>
+                Empresa contatada sobre a reprovação em <b>{fmtDataHoraLig(c.em)}</b> · {getUsuarioNome(c.por)}
+              </div>
+            ))}
           </div>
         )}
 

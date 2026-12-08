@@ -269,6 +269,15 @@ export const MODULES: Module[] = [
     allowedRoles: ['admin'],
   },
   {
+    id: 'assistente',
+    label: 'Assistente',
+    color: '#4A90D9',
+    path: '/assistente',
+    description: 'Perguntas feitas ao Assistente: não entendidas, por busca e recusadas por perfil',
+    allowedRoles: ['admin'],
+    dashboardRoles: [],
+  },
+  {
     id: 'frases',
     label: 'Frases Diárias',
     color: '#4A90D9',

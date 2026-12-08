@@ -6,6 +6,8 @@ import { baixarEml as emlBaixar, abrirNoOutlook } from '../lib/email-envio'
 import { TEMPLATE_COPIA_PADRAO, aplicarTemplateObs, lerNomeCompleto, nomeParaAssinatura } from '../lib/obs-assinatura'
 import ImportarRetornoModal, { PainelRetornoClaude, type ResultadoImportacao } from './ImportarRetornoModal'
 import type { RetornoClaudeResumo } from './depara'
+import { situacaoAnalise } from '../lib/workflow-situacao'
+import { useSearchParams } from 'next/navigation'
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -1386,6 +1388,31 @@ export default function WorkflowProgramasClient() {
     return () => { alive = false }
   }, [])
 
+  // Link direto para uma análise (/workflow-programas?analise=<id>), usado pelo Assistente GT3:
+  // finalizada → abre no Banco de dados (sem filtros) e rola até ela; em andamento → abre o preenchimento.
+  const searchParams = useSearchParams()
+  const linkAnalise = searchParams.get('analise')
+  const linkAnaliseFeito = useRef<string | null>(null)
+  useEffect(() => {
+    if (!linkAnalise) { linkAnaliseFeito.current = null; return }
+    if (loading || linkAnaliseFeito.current === linkAnalise) return
+    const row = analises.find(a => a.id === linkAnalise)
+    if (!row) return
+    linkAnaliseFeito.current = linkAnalise
+    const t = window.setTimeout(() => {
+      if (row.finalizada) {
+        setView('banco'); setBancoAba('empresas'); setBancoQ(''); setBancoContratante(''); setBancoStatus(''); setBancoDe(''); setBancoAte('')
+        setBancoAberto(row.id)
+        window.setTimeout(() => document.querySelector(`[data-analise="${CSS.escape(row.id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120)
+      } else {
+        setDraftId(row.id); setDraft(JSON.parse(JSON.stringify(row.dados))); setEmailEditado(false); setView('nova')
+      }
+      // limpa o ?analise= para o mesmo link funcionar de novo
+      window.history.replaceState(window.history.state, '', window.location.pathname)
+    }, 0)
+    return () => window.clearTimeout(t)
+  }, [linkAnalise, loading, analises])
+
   function persistCatalog(next: Catalog) {
     setCatalog(next)
     fetch('/api/workflow-programas/config', {
@@ -2186,19 +2213,10 @@ export default function WorkflowProgramasClient() {
   }
 
   // ── banco de dados ──
+  // Situação da análise: função compartilhada com o Assistente GT3 (app/lib/workflow-situacao.ts).
   function statusAnalise(row: AnaliseRow): { t: string; c: 'ok' | 'no' | 'na' | 'acc' | 'default'; k: string } {
-    const itens = itensDaAnalise(row.dados)
-    const criticosNao = itens.filter(i => i.critico && row.dados.respostas[i.id]?.status === 'nao').length
-    const restr = itens.filter(i => row.dados.respostas[i.id]?.status === 'restricao').length
-    const orientativos = itens.filter(i => !i.critico && row.dados.respostas[i.id]?.status === 'nao').length
-    const marc = itens.filter(i => row.dados.respostas[i.id]?.status).length
-    if (!marc) return { t: 'Em análise', c: 'na', k: 'analise' }
-    if (criticosNao) return { t: criticosNao + ' reprovação(ões)', c: 'no', k: 'reprovada' }
-    if (restr || orientativos) {
-      const t = [restr ? restr + ' restrição(ões)' : '', orientativos ? orientativos + ' orientativo(s)' : ''].filter(Boolean).join(' · ')
-      return { t, c: restr ? 'acc' : 'default', k: restr ? 'restricao' : 'orientativo' }
-    }
-    return { t: 'Aprovada', c: 'ok', k: 'aprovada' }
+    if (!catalog) return { t: 'Em análise', c: 'na', k: 'analise' }
+    return situacaoAnalise(row.dados, catalog.contratantes, catalog.itens)
   }
 
   const finalizadas = useMemo(() => analises.filter(a => a.finalizada), [analises])
@@ -4790,7 +4808,7 @@ function VBanco({ aba, setAba, q, setQ, contratante, setContratante, status, set
                     const open = aberto === a.id
                     return (
                       <Fragment key={a.id}>
-                        <tr style={{ cursor: 'pointer' }} onClick={() => setAberto(open ? null : a.id)}>
+                        <tr data-analise={a.id} style={{ cursor: 'pointer', scrollMarginTop: 80 }} onClick={() => setAberto(open ? null : a.id)}>
                           <td style={{ padding: 10, borderBottom: `1px solid ${LINE}` }}><b>{a.empresa || '(sem nome)'}</b><div style={{ color: MU, fontSize: 12 }}>{a.cnpj}</div></td>
                           <td style={{ padding: 10, borderBottom: `1px solid ${LINE}` }}>{nomesContratantes(a.dados.contratanteIds)}</td>
                           <td style={{ padding: 10, borderBottom: `1px solid ${LINE}` }}>{(a.dados.documentos || []).map(d => <span key={d} style={{ marginRight: 4 }}><Tag>{d}</Tag></span>)}</td>
