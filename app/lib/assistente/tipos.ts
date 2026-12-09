@@ -48,6 +48,9 @@ export type TreinamentoNr = { nome: string; descricao: string; exigencias: strin
 export type EmailPadrao = { titulo: string; cliente: string; categoria: string; assunto: string; tags: string[]; atualizado: string }
 /** Seção de um manual (ex.: "Verificação", "Regra de data") com os itens a conferir. */
 export type SecaoManual = { label: string; items: string[] }
+/** Tópico de uma ata (a ata guarda uma lista deles: assunto, prazo, responsável, status e andamento). "Continuação" de reunião leva os tópicos para a ata nova, então a ata mais recente tem o estado atual. */
+export type AtaTopico = { titulo: string; descricao: string; andamento: string; contratante: string; prazo: string | null; responsavel: string; status: string; finalizado: boolean }
+export type AtaDado = { id: string; titulo: string; data: string; status: string; cliente: string; numero: string; participantes: string; autor: string; conteudo: string; topicos?: AtaTopico[] }
 export type Manual = { titulo: string; categoria: string; atualizado: string; conteudo?: string; periodicidade?: string; secoes?: SecaoManual[] }
 export type Contratante = { id: string; nome: string; segmento: string; campos: { rotulo: string; valor: string }[] }
 export type Questionario = { titulo: string; publico: string; status: string; enviados: number; respondidos: number; criadoEm: string }
@@ -90,8 +93,8 @@ export type Dados = {
   revisoesDocs: { id: string; nome: string; criadoPor: string; criadoPorNome: string; status: 'ativa' | 'finalizada'; registros: number; pendencias: number; ondeParei: string; criadoEm: string }[]
   pgrArquivos: { id: string; nome: string; notas: string; situacoes: string[]; contratantes: string[]; criadoEm: string }[]
   /** Atas GT3 (colaborador/trainee só as validadas, como a tela) e Atas Contratantes. conteudo só serve para a busca. */
-  atas: { id: string; titulo: string; data: string; status: string; cliente: string; numero: string; participantes: string; autor: string; conteudo: string }[]
-  atasContratantes: { id: string; titulo: string; data: string; status: string; cliente: string; numero: string; participantes: string; autor: string; conteudo: string }[]
+  atas: AtaDado[]
+  atasContratantes: AtaDado[]
   /** Custo de Operação: medições (cronometragens). Colaborador/trainee recebem só as próprias. */
   medicoes: { documento: string; grupo: string; minutos: number; resultado: string; situacao: string; avaliadorId: string; avaliador: string; data: string }[]
   /** Melhorias (coisas a fazer) por módulo do sistema. */

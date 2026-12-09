@@ -399,11 +399,21 @@ export async function carregarDados(admin: Admin, u: Usuario, hoje: string, chav
     D.pgrArquivos = ((data ?? []) as Linha[]).map(a => ({ id: s(a.id), nome: s(a.name), notas: s(a.notes), situacoes: ((a.situations as string[] | null) ?? []).map(x => x === 'aprovado' ? 'aprovado' : x === '60dias' ? '60 dias' : 'todas'), contratantes: ((a.contratantes as string[] | null) ?? []).map(id => id === 'all' ? 'todas' : nomeC.get(id) ?? id), criadoEm: dia(a.created_at) }))
   })
   // Atas: colaborador/trainee só veem atas GT3 validadas (igual à API da tela)
+  // O conteúdo da ata é uma lista JSON de tópicos (assunto, prazo, responsável, status, andamento); atas antigas são só texto/HTML.
+  const topicosDe = (v: unknown) => {
+    let arr: unknown = v
+    if (typeof v === 'string') { try { arr = JSON.parse(v) } catch { return [] } }
+    if (!Array.isArray(arr)) return []
+    return (arr as Linha[]).filter(x => x && typeof x === 'object' && s(x.titulo).trim()).map(x => ({
+      titulo: s(x.titulo).trim(), descricao: s(x.descricao).trim().slice(0, 600), andamento: s(x.andamentoGeral).trim().slice(0, 600), contratante: s(x.contratante).trim(),
+      prazo: /^\d{4}-\d{2}-\d{2}/.test(s(x.prazo)) ? s(x.prazo).slice(0, 10) : null, responsavel: s(x.responsavel).trim(), status: s(x.status).trim(), finalizado: x.finalizado === true,
+    }))
+  }
   const lerAtas = async (tabela: string, soValidadas: boolean) => {
     let q = admin.from(tabela).select('id, titulo, data, status, cliente, numero_ata, participantes, conteudo, autor:profiles!autor_id(nome)').order('data', { ascending: false }).limit(500)
     if (soValidadas) q = q.eq('status', 'Validada')
     const { data } = await q
-    return ((data ?? []) as Linha[]).map(a => { const au = (Array.isArray(a.autor) ? a.autor[0] : a.autor) as { nome?: string } | null; return { id: s(a.id), titulo: s(a.titulo), data: dia(a.data), status: s(a.status), cliente: s(a.cliente), numero: s(a.numero_ata), participantes: Array.isArray(a.participantes) ? (a.participantes as unknown[]).map(x => typeof x === 'string' ? x : s((x as Linha)?.nome)).join(', ') : s(a.participantes), autor: s(au?.nome), conteudo: textoDe(a.conteudo).slice(0, 20000) } })
+    return ((data ?? []) as Linha[]).map(a => { const au = (Array.isArray(a.autor) ? a.autor[0] : a.autor) as { nome?: string } | null; return { id: s(a.id), titulo: s(a.titulo), data: dia(a.data), status: s(a.status), cliente: s(a.cliente), numero: s(a.numero_ata), participantes: Array.isArray(a.participantes) ? (a.participantes as unknown[]).map(x => typeof x === 'string' ? x : s((x as Linha)?.nome)).join(', ') : s(a.participantes), autor: s(au?.nome), conteudo: textoDe(a.conteudo).slice(0, 20000), topicos: topicosDe(a.conteudo) } })
   }
   t('atas', async () => { D.atas = await lerAtas('atas', u.papel === 'colaborador' || u.papel === 'trainee') })
   t('atasContratantes', async () => { D.atasContratantes = await lerAtas('atas_contratantes', false) })

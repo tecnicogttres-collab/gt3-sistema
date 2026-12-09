@@ -11,7 +11,7 @@ import { MESES_TXT, norm, ymd, parse, br, brCurto, addD, num, pct, diasEntre, pl
 import { periodo, type Periodo } from './periodo'
 import { preparar, termos, radical, distancia, VOCAB_BASE, SIGLAS, COMUNS, PARADAS } from './linguagem'
 import { podeConsultar, veModulo, ehGestao, mensagemSemAcesso } from './permissoes'
-import { DADOS_VAZIOS, type ChaveDados, type Contexto, type Dados, type Designacao, type Linha, type Barra, type Resposta, type Usuario, type Tratativa, type Lembrete, type Secao } from './tipos'
+import { DADOS_VAZIOS, type ChaveDados, type Contexto, type Dados, type AtaTopico, type AtaDado, type Designacao, type Linha, type Barra, type Resposta, type Usuario, type Tratativa, type Lembrete, type Secao } from './tipos'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type R = any
@@ -575,7 +575,7 @@ export function criarMotor(opts: OpcoesMotor) {
     },
     cronogramas: {
       chave: 'cronogramas', sistema: 'cronogramas', nome: 'Cronogramas', um: 'etapa de cronograma', varios: 'etapas de cronograma', fem: true,
-      re: /cronograma|implantac\w* (do |da )?portal/,
+      re: /cronograma|implantac\w* (do |da )?portal|etapas? (atrasad|pendente|em atraso|aguardando)\w*/,
       dados: () => D.cronogramas.filter(e => !e.grupo), data: r => r.fim, rotData: 'prazo da etapa',
       aberto: r => r.status !== 'concluido', padraoAbertos: true, rotAbertos: 'em aberto', vencido: r => r.atrasado, aviso: 14,
       titulo: r => `${r.cliente} · ${r.etapaId} ${r.titulo}`, detalhe: r => [r.statusTexto, r.resp ? `resp.: ${r.resp}` : null, r.ini || r.fim ? `${r.ini ? brCurto(r.ini) : '?'} a ${r.fim ? brCurto(r.fim) : '?'}` : null].filter(Boolean).join(' · '),
@@ -1402,6 +1402,16 @@ export function criarMotor(opts: OpcoesMotor) {
     const livre = !algumModulo(t) || MOD.manuais.re.test(t)
     return crit ? forte || livre : forte && (livre || especifico) && !c.pessoa
   }
+  /* ----- atas (GT3 e contratantes): tópicos com prazo, responsável e andamento ----- */
+  const CTX_ATA = /\batas?\b|\breuni(ao|oes)\b/
+  const PEDE_ATA = /pendenc|em aberto|\babert[oa]s?\b|prazo|vencid|atrasad|responsav|ficou|decid|combinad|encaminh|topico|pauta|discut|falad|tratad|andamento|acompanhament|o que (foi|ficou|tem|rolou|precisa|falta)|quem (ficou|participou|esteve|estava|foi)|participante|presentes?\b|a fazer|\bacoes?\b|assuntos?|conclu|finalizad|resumo|resumir|o que diz/
+  const NAO_ATA = /validac|validad|rascunho|aguardando|quantas|quantos/ // são pedidos de lista/contagem de atas, não de conteúdo
+  const claimAta = (tb: string): boolean => (pode('atas') || pode('atas-contratantes')) && CTX_ATA.test(tb) && PEDE_ATA.test(tb) && !NAO_ATA.test(tb)
+  /* ----- cronogramas: prazo, término, progresso e próxima etapa ----- */
+  const CTX_CRONO = /cronograma|implantac|go ?-?live|projeto de implantacao/
+  const PEDE_CRONO = /prazo|quando (termina|acaba|finaliza|fica pronto|conclui|entrega|vai)|termino|previsao|ate quando|quanto falta|falta (quanto|pra|para)|em que (etapa|fase)|etapa atual|fase atual|proxima etapa|proximas etapas|progresso|percentual|\d ?%|como (esta|anda)|situacao (do|da|geral)|resumo|data (de|do) (inicio|termino)|\binicio\b/
+  const claimCrono = (tb: string, c: Ctx): boolean => pode('cronogramas') && PEDE_CRONO.test(tb)
+    && (CTX_CRONO.test(tb) || (!!c.empresa && /\betapas?\b/.test(tb) && D.cronogramas.some(e => mesmaEmpresa(e.cliente, c.empresa!))))
   const ESPECIAIS: [string, RegExp, ((t: string, c: Ctx) => boolean)?][] = [
     // escala diária de revisores (não confundir com as inconsistências registradas)
     ['escala_bsa', /\bescala\b.*(bsa|revis)|(bsa|revis\w*).*\bescala\b|quem (e (o |a )?)?(revisa|revisam|revisara|revisor\w*|esta revisando|vai revisar|faz a revisao)\b|\brevisor\w*\b/, t => !/trainee|inconsist|\bmais\b/.test(t)],
@@ -1435,6 +1445,8 @@ export function criarMotor(opts: OpcoesMotor) {
     const CONVERSA = new Set(['saudacao', 'agradece', 'ajuda', 'frase', 'comparar', 'pdi_privado'])
     for (const [id, re, cond] of ESPECIAIS) if (CONVERSA.has(id) && re.test(t) && (!cond || cond(t, c))) return id
     if (claimManual(t, c.bruto ?? t, c)) return 'manual_criterios'
+    if (claimAta(c.bruto ?? t)) return 'ata_topicos'
+    if (claimCrono(c.bruto ?? t, c)) return 'cronograma_resumo'
     if (/ferias coletivas|recesso/.test(t)) return c.empresa ? 'ficha' : 'coletivas'
     if (c.empresa && tipoEmpresa(c.empresa) === 'contratante' && !/emails? padr|modelos? de email|designac|reprovad|workflow|terceira|\batas?\b|manua|cronograma|observac|campanha|legisla|nr \d/.test(t)
       && (/integrac|\bcontatos?\b|telefone|cracha|autorizac|\bemail\b|\blogin|gt ?\d{3,4}\b/.test(t) || (!algumModulo(t) && !/revis|prioridade|atrasad|vencid|agenda/.test(t) && camposPedidos(t, c.empresa).achados.length > 0))) return 'ficha'
@@ -1529,6 +1541,143 @@ export function criarMotor(opts: OpcoesMotor) {
     })
   }
 
+  /** Atas (GT3 e de contratantes): tópicos em aberto, prazos, responsáveis, o que foi tratado e quem participou.
+   *  A "continuação" de reunião leva os tópicos para a ata nova; por isso, sem assunto específico, vale a ata mais recente
+   *  (de cada contratante). Com assunto ("sobre CNPJ"), busca em todas e mostra a versão mais recente de cada tópico. */
+  const ATA_STOP = /^(atas?|reuni\w*|topicos?|pendenc\w*|prazos?|abert\w*|responsav\w*|ficou|decid\w*|falad\w*|discut\w*|tratad\w*|interna?s?|externa?s?|contratantes?|clientes?|gt3|andamento|ultim\w*|recente|pauta|assuntos?|pontos?|resum\w*|vencid\w*|atrasad\w*|conclu\w*|finalizad\w*|acoes?|encaminh\w*|combinad\w*|quais|particip\w*|presentes?|quem|esteve|estava|foi|fazer|falta|rolou|precisa)$/
+  const TOPICO_FIM = new Set(['Concluído', 'Cancelado'])
+  const topicoAberto = (x: AtaTopico) => !x.finalizado && !TOPICO_FIM.has(x.status)
+  E_.ata_topicos = c => {
+    const tb = c.bruto ?? c.t
+    const podeInt = pode('atas'), podeExt = pode('atas-contratantes')
+    const pedeExt = (!!c.empresa && tipoEmpresa(c.empresa) === 'contratante') || /contratantes?|clientes?|externa|reuniao com/.test(tb)
+    const pedeInt = /\binternas?\b|\bgt3\b|\bequipe\b|\bnossas?\b/.test(tb)
+    const usaExt = podeExt && (!pedeInt || pedeExt), usaInt = podeInt && (!pedeExt || pedeInt)
+    if (!usaExt && !usaInt) return negado(pedeExt ? 'Atas Contratantes' : 'Atas GT3', pedeExt ? 'atas-contratantes' : 'atas')
+    const fontes = [...(usaExt ? [{ nome: 'Atas Contratantes', atas: D.atasContratantes, ext: true, link: '/atas-contratantes' }] : []), ...(usaInt ? [{ nome: 'Atas GT3', atas: D.atas, ext: false, link: '/atas' }] : [])]
+    const nAta = tb.match(/\bata (?:n[o]? ?)?(\d{1,3})\b/)?.[1]
+    const ultima = /\bultim[ao]\b|mais recente|\brecente\b/.test(tb)
+    const modoPart = /particip|presentes?\b|esteve|estava|quem foi/.test(tb)
+    const modoDecisao = /decid|combinad|ficou|discut|falad|tratad|resum|o que diz/.test(tb)
+    const quer = { concl: /conclu|finalizad|resolvid/.test(tb), venc: /vencid|atrasad/.test(tb), prazo: /prazo/.test(tb) }
+    const empNomes = new Set([...(c.empresa ? norm(c.empresa).split(' ') : []), ...(c.pessoa ? norm(c.pessoa).split(' ') : [])])
+    const ws = termos(c.t).filter(w => !ATA_STOP.test(w) && !empNomes.has(w))
+    const quemResp = c.pessoa ?? (/\bmeus?\b|\bminhas?\b|\beu\b|comigo|\btenho\b/.test(tb) ? U.nome : null)
+    const ataNome = (a: AtaDado) => `${a.numero ? `Ata ${a.numero} · ` : ''}${a.titulo || '(sem título)'}${a.cliente ? ` · ${a.cliente}` : ''}`
+    const ordenar = (a: AtaDado[]) => a.slice().sort((x, y) => y.data.localeCompare(x.data) || (+y.numero || 0) - (+x.numero || 0))
+    const estadoAtual = !nAta && !ws.length
+    const escolhidas: { f: (typeof fontes)[number]; a: AtaDado }[] = []
+    for (const f of fontes) {
+      let pool = ordenar(f.atas)
+      if (f.ext && c.empresa) pool = pool.filter(a => mesmaEmpresa(a.cliente, c.empresa!))
+      if (nAta) pool = pool.filter(a => String(+a.numero) === String(+nAta))
+      if (estadoAtual || ultima) { const vistos = new Set<string>(); pool = pool.filter(a => { const k = f.ext ? norm(a.cliente) : ''; if (vistos.has(k)) return false; vistos.add(k); return true }) }
+      pool.forEach(a => escolhidas.push({ f, a }))
+    }
+    const fonte = fontes.map(f => f.nome).join(' e ')
+    const acao = { rotulo: fontes.length === 1 ? `Abrir ${fontes[0].nome}` : 'Abrir Atas', link: fontes[0].link }
+    if (!escolhidas.length) return resp({ titulo: 'Atas', texto: `Não achei ${nAta ? `a ata ${nAta}` : 'atas'}${c.empresa ? ` de ${c.empresa}` : ''} entre as que você pode ver.`, fonte, acao })
+    if (modoPart) return resp({
+      titulo: 'Participantes das atas', valor: plural(escolhidas.length, 'ata', 'atas'), limite: 6, fonte, acao,
+      linhas: escolhidas.slice(0, 12).map(({ f, a }) => ({ titulo: ataNome(a), direita: br(a.data), detalhe: a.participantes ? `Participantes: ${a.participantes}` : 'Participantes não registrados', link: `${f.link}?ata=${enc(a.id)}` })),
+    })
+    type Item = { f: (typeof fontes)[number]; a: AtaDado; t: AtaTopico }
+    let itens: Item[] = escolhidas.flatMap(({ f, a }) => (a.topicos ?? []).map(t => ({ f, a, t })))
+    const soAbertos = !quer.concl && !modoDecisao && /pendenc|aberto|prazo|vencid|atrasad|a fazer|andamento|falta|acoes?/.test(tb)
+    if (quer.concl) itens = itens.filter(i => !topicoAberto(i.t))
+    else if (soAbertos) itens = itens.filter(i => topicoAberto(i.t))
+    const vencido = (i: Item) => !!i.t.prazo && topicoAberto(i.t) && i.t.prazo < H
+    if (quer.venc) itens = itens.filter(vencido)
+    if (quer.prazo) { itens = itens.filter(i => i.t.prazo); if (c.periodo && !c.periodo.padrao) itens = itens.filter(i => dentro(i.t.prazo, c.periodo!)) }
+    if (quemResp) itens = itens.filter(i => casaNome(i.t.responsavel, quemResp))
+    if (ws.length) {
+      const hits = (i: Item) => { const txt = norm(`${i.t.titulo} ${i.t.descricao} ${i.t.andamento} ${i.t.contratante}`).split(' '); return ws.filter(w => txt.some(x => x.startsWith(SIGLAS.test(w) ? w : radical(w)))).length }
+      const mx = Math.max(0, ...itens.map(hits)); itens = mx ? itens.filter(i => hits(i) === mx) : []
+      const vistos = new Set<string>(); itens = itens.filter(i => { const k = `${norm(i.a.cliente)}|${norm(i.t.titulo)}`; if (vistos.has(k)) return false; vistos.add(k); return true })
+    }
+    itens.sort((x, y) => Number(vencido(y)) - Number(vencido(x)) || (x.t.prazo ?? '9').localeCompare(y.t.prazo ?? '9'))
+    const base = quer.venc ? 'Tópicos vencidos' : quer.prazo ? 'Prazos dos tópicos' : modoDecisao ? 'O que as atas registram' : soAbertos ? 'Tópicos em aberto' : quer.concl ? 'Tópicos concluídos' : 'Tópicos das atas'
+    const titulo = `${base}${c.empresa ? ` · ${c.empresa}` : ''}${ws.length ? ` · “${ws.join(' ')}”` : ''}${quemResp ? ` · resp.: ${quemResp}` : ''}`
+    if (!itens.length) {
+      // atas antigas (texto livre) ou assunto que só aparece no texto: cai na busca pelo conteúdo
+      const nos = ws.length ? escolhidas.filter(({ a }) => ws.some(w => norm(a.conteudo).includes(SIGLAS.test(w) ? w : radical(w)))) : []
+      if (nos.length) return resp({ titulo: `${titulo} (no texto das atas)`, valor: plural(nos.length, 'ata', 'atas'), limite: 6, fonte, acao, linhas: nos.slice(0, 12).map(({ f, a }) => ({ titulo: ataNome(a), direita: br(a.data), detalhe: [a.status, a.participantes ? `participantes: ${corta(a.participantes, 60)}` : null].filter(Boolean).join(' · '), link: `${f.link}?ata=${enc(a.id)}` })) })
+      const semTopicos = escolhidas.every(({ a }) => !(a.topicos ?? []).length)
+      return resp({ titulo, valor: '0 tópicos', texto: semTopicos ? 'As atas consideradas ainda não têm tópicos registrados (são texto livre). Abra a ata para ler.' : `Nenhum tópico encontrado${estadoAtual ? ' na ata mais recente' : ''}.`, fonte, acao })
+    }
+    const ref = (i: Item) => `Ata ${i.a.numero || '—'}${i.a.cliente ? ` · ${i.a.cliente}` : ''} · ${br(i.a.data)}${i.a.status ? ` · ${i.a.status}` : ''}`
+    return resp({
+      titulo, valor: plural(itens.length, 'tópico', 'tópicos'), limite: 6, fonte, acao,
+      sub: estadoAtual ? `Considera a ata mais recente${fontes.some(f => f.ext) && !c.empresa ? ' de cada contratante' : ''}: ela leva os tópicos adiante de uma reunião para a outra.` : null,
+      linhas: itens.slice(0, 40).map(i => ({
+        titulo: i.t.titulo, direita: i.t.prazo ? br(i.t.prazo) : null, atrasado: vencido(i), link: `${i.f.link}?ata=${enc(i.a.id)}`,
+        detalhe: [[ref(i), i.t.responsavel ? `resp.: ${i.t.responsavel}` : null, i.t.finalizado ? 'finalizado' : i.t.status || null, i.t.prazo && topicoAberto(i.t) ? quando(i.t.prazo, H) : null].filter(Boolean).join(' · '),
+          i.t.andamento ? `Andamento: ${corta(i.t.andamento, 200)}` : null, i.t.descricao ? `Até aqui: ${corta(i.t.descricao, 200)}` : null].filter(Boolean).join('\n'),
+      })),
+    })
+  }
+
+  /** Cronogramas: término previsto, progresso, próxima etapa e prazo de uma etapa específica. */
+  const CRONO_STOP = /^(cronogramas?|implantac\w*|prazos?|etapas?|termin\w*|quando|previsao|quanto|falta|proxim\w*|fase|atual|progresso|situacao|resumo|inicio|projeto|portal|conclu\w*|status|como|anda|esta|percentual|entrega\w*|finaliza\w*|acaba\w*)$/
+  E_.cronograma_resumo = c => {
+    if (!pode('cronogramas')) return negado('Cronogramas', 'cronogramas')
+    const tb = c.bruto ?? c.t
+    const acao = { rotulo: 'Abrir Cronogramas', link: '/cronogramas' }
+    const etapas = D.cronogramas.filter(e => !e.grupo && (!c.empresa || mesmaEmpresa(e.cliente, c.empresa)))
+    if (!etapas.length) return resp({ titulo: 'Cronogramas', texto: c.empresa ? `Não achei cronograma de ${c.empresa}.` : 'Ainda não há cronogramas cadastrados.', fonte: 'Cronogramas', acao })
+    const porCrono = new Map<string, typeof etapas>()
+    etapas.forEach(e => porCrono.set(e.cronoId, [...(porCrono.get(e.cronoId) ?? []), e]))
+    const resumo = (es: typeof etapas) => {
+      const abertas = es.filter(e => e.status !== 'concluido'), ok = es.length - abertas.length
+      const fins = es.map(e => e.fim).filter((x): x is string => !!x).sort(), inis = es.map(e => e.ini).filter((x): x is string => !!x).sort()
+      return { cliente: es[0].cliente, projeto: es[0].projeto, total: es.length, ok, abertas, atras: abertas.filter(e => e.atrasado), aguard: es.filter(e => e.status === 'aguardando'),
+        termino: fins.length ? fins[fins.length - 1] : null, inicio: inis[0] ?? null, prox: abertas.slice().sort((a, b) => (a.fim ?? '9').localeCompare(b.fim ?? '9'))[0] ?? null }
+    }
+    const nomeEt = (e: (typeof etapas)[number]) => `${e.etapaId} ${e.titulo}`
+    const linhaEt = (e: (typeof etapas)[number], comCliente: boolean) => ({
+      titulo: `${comCliente ? `${e.cliente} · ` : ''}${nomeEt(e)}`, direita: e.fim ? br(e.fim) : null, atrasado: e.atrasado, link: '/cronogramas',
+      detalhe: [e.statusTexto, e.resp ? `resp.: ${e.resp}` : null, e.ini || e.fim ? `${e.ini ? brCurto(e.ini) : '?'} a ${e.fim ? brCurto(e.fim) : '?'}` : null, e.fim && e.status !== 'concluido' ? quando(e.fim, H) : null].filter(Boolean).join(' · '),
+    })
+    const empNomes = new Set(c.empresa ? norm(c.empresa).split(' ') : [])
+    const ws = termos(c.t).filter(w => !CRONO_STOP.test(w) && !empNomes.has(w))
+    const nEt = tb.match(/\betapa (\d+(?:\.\d+)*)\b/)?.[1]
+    const pedida = nEt ? etapas.filter(e => e.etapaId === nEt)
+      : ws.length ? etapas.filter(e => ws.every(w => norm(e.titulo).split(' ').some(x => x.startsWith(SIGLAS.test(w) ? w : radical(w))))) : []
+    const comCli = !c.empresa || porCrono.size > 1
+    if (pedida.length && pedida.length <= 8) {
+      const e0 = pedida[0]
+      return resp({
+        titulo: `Prazo da etapa${pedida.length > 1 ? 's' : ''} “${nEt ? nomeEt(e0) : ws.join(' ')}”${c.empresa ? ` · ${c.empresa}` : ''}`,
+        valor: pedida.length === 1 && e0.fim ? `${br(e0.fim)} (${e0.status === 'concluido' ? 'concluída' : quando(e0.fim, H)})` : plural(pedida.length, 'etapa', 'etapas'),
+        linhas: pedida.map(e => linhaEt(e, comCli)), limite: 6, fonte: 'Cronogramas', acao, chips: ['Quando termina o cronograma?'],
+      })
+    }
+    const resumos = [...porCrono.values()].map(resumo).sort((a, b) => (a.termino ?? '9').localeCompare(b.termino ?? '9'))
+    if (/proxima etapa|proximas etapas|em que (etapa|fase)|etapa atual|fase atual/.test(tb)) {
+      const linhas = resumos.flatMap(r => { const em = r.abertas.filter(e => e.status === 'andamento'); return (em.length ? em : r.prox ? [r.prox] : []).map(e => linhaEt(e, comCli)) })
+      return resp({ titulo: `Etapa atual do cronograma${c.empresa ? ` · ${c.empresa}` : ''}`, valor: linhas.length ? plural(linhas.length, 'etapa', 'etapas') : 'Todas concluídas', linhas, limite: 6, fonte: 'Cronogramas', acao })
+    }
+    if (resumos.length === 1) {
+      const r = resumos[0]
+      const encerrado = r.termino && r.termino < H && r.abertas.length
+      return resp({
+        titulo: `Cronograma · ${r.cliente}${r.projeto ? ` · ${r.projeto}` : ''}`,
+        lead: r.termino ? `Término previsto em **${br(r.termino)}** (${quando(r.termino, H)}).${encerrado ? ` O prazo final já passou e ainda há ${plural(r.abertas.length, 'etapa em aberto', 'etapas em aberto')}.` : ''}` : 'Este cronograma ainda não tem datas definidas.',
+        linhas: [
+          { titulo: 'Progresso', direita: `${r.ok} de ${r.total} · ${pct(r.total ? r.ok / r.total : 0)}`, detalhe: r.inicio ? `Início em ${br(r.inicio)}` : null },
+          ...(r.prox ? [{ ...linhaEt(r.prox, false), titulo: `Próxima etapa: ${nomeEt(r.prox)}` }] : []),
+          ...(r.atras.length ? [{ titulo: 'Etapas atrasadas', direita: String(r.atras.length), atrasado: true, detalhe: r.atras.map(e => `${nomeEt(e)} (${br(e.fim ?? '')})`.replace(' ()', '')).join('\n') }] : []),
+          ...(r.aguard.length ? [{ titulo: 'Aguardando o cliente', direita: String(r.aguard.length), detalhe: r.aguard.map(nomeEt).join('\n') }] : []),
+        ], limite: 8, fonte: 'Cronogramas', acao, chips: [`Próxima etapa do cronograma${c.empresa ? ` da ${c.empresa}` : ''}`],
+      })
+    }
+    return resp({
+      titulo: 'Cronogramas · término previsto', valor: plural(resumos.length, 'cronograma', 'cronogramas'), limite: 8, fonte: 'Cronogramas', acao,
+      linhas: resumos.map(r => ({ titulo: `${r.cliente}${r.projeto ? ` · ${r.projeto}` : ''}`, direita: r.termino ? br(r.termino) : 'sem data', atrasado: r.atras.length > 0, link: '/cronogramas',
+        detalhe: [`${r.ok}/${r.total} etapas (${pct(r.total ? r.ok / r.total : 0)})`, r.atras.length ? plural(r.atras.length, 'etapa atrasada', 'etapas atrasadas') : null, r.prox ? `próxima: ${nomeEt(r.prox)}${r.prox.fim ? ` até ${brCurto(r.prox.fim)}` : ''}` : 'concluído'].filter(Boolean).join(' · ') })),
+    })
+  }
+
   /** Quem revisa BSA no dia ou no período, dia por dia (sem período: hoje). */
   E_.escala_bsa = c => {
     if (!pode('revisao')) return negado('Revisões BSA', 'revisao')
@@ -1617,7 +1766,7 @@ export function criarMotor(opts: OpcoesMotor) {
       ciencia: ['legislacoes', 'designacoes', 'enquetes'],
       pdi_conversas: ['pdis', 'pdiCiclos', 'pdiAcoes'],
       atrasados: ['designacoes', 'pdis', 'pdiAcoes', 'lembretes', 'legislacoes', 'pessoas'],
-      contratantes: ['contratantes'], escala_bsa: ['escalaBsa'], manual_criterios: ['manuais', 'pessoas'],
+      contratantes: ['contratantes'], escala_bsa: ['escalaBsa'], manual_criterios: ['manuais', 'pessoas'], ata_topicos: ['atas', 'atasContratantes', 'pessoas'], cronograma_resumo: ['cronogramas'],
       ficha_pessoa: ['pessoas', 'ramais', 'aniversarios', 'homeOffice', 'ferias', 'designacoes', 'prioridades', 'pdis', 'pdiCiclos'],
       agenda: ['cafe', 'designacoes', 'lembretes', 'pdis', 'pdiAcoes', 'pdiCiclos', 'enquetes', 'ferias', 'homeOffice', 'aniversarios', 'pessoas'],
       resumo: ['homeOffice', 'ferias', 'aniversarios', 'designacoes', 'prioridades', 'legislacoes', 'enquetes', 'lembretes', 'revisoesBsa', 'revisoesTrainee', 'sugestoes'],
