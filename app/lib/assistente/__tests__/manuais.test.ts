@@ -150,6 +150,13 @@ const CASOS: [string, string | string[], RegExp, Chk?][] = [
   [F, 'quais NRs temos', /mod:retornoNr/, { tem: '3 treinamentos de NR' }],
   [F, 'manual do GT0120', /mod:manuais/, { tem: 'Vinculação' }],
   [F, 'manuas de cadastro', /mod:manuais/, { tem: '2 manuais' }],
+  // critérios por assunto: cada manual do assunto, segmentado em seções, com o que conferir
+  [F, 'critérios de EPI', /manual_criterios/, { tem: ['2 manuais', 'EPI - Ficha de Entrega', 'EPI Alimentar', 'Verificação', 'Número do CA', 'NR 35', 'Validade de 60 dias', 'Outros manuais que também citam', 'Regras — Sócio'], nao: ['Vinculação', 'Avaliação de PCMSO'] }],
+  [F, 'o que olhar na ficha de EPI', /manual_criterios/, { tem: ['1 manual', 'EPI - Ficha de Entrega', 'Razão social'] }],
+  [I, 'o que devo conferir em EPI', /manual_criterios/, { tem: ['EPI - Ficha de Entrega', 'EPI Alimentar'] }],
+  [F, 'regras do sócio', /manual_criterios/, { tem: ['Regras — Sócio', 'Isenções', 'Isentar o ASO'] }],
+  [M, 'checklist de EPI', /manual_criterios/, { tem: ['EPI - Ficha de Entrega', 'Verificação'] }],
+  [F, 'critérios de designações vencidas', /mod:designacoes/, { nao: 'Verificação' }],
   [F, 'e-mails padrão de cobrança', /mod:emails/, { tem: 'Cobrança de documentos' }],
   [F, 'e-mails da Marcopolo', /mod:emails/, { tem: 'Reprovação de PGR' }],
   [F, 'telefone da Volare', /ficha/, { tem: '(54) 3290-0000' }],

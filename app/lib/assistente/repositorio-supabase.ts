@@ -290,7 +290,9 @@ export async function carregarDados(admin: Admin, u: Usuario, hoje: string, chav
   t('manuais', async () => {
     const [{ data }, { data: cats }] = await Promise.all([admin.from('manuais_documentos').select('titulo, categoria_id, secoes, conteudo, periodicidade, updated_at, ativo').eq('ativo', true), admin.from('manuais_categorias').select('id, nome')])
     const cat = new Map(((cats ?? []) as Linha[]).map(c => [s(c.id), s(c.nome)]))
-    D.manuais = ((data ?? []) as Linha[]).map(m => ({ titulo: s(m.titulo), categoria: cat.get(s(m.categoria_id)) ?? '', atualizado: dia(m.updated_at), conteudo: textoDe([m.secoes, m.conteudo, m.periodicidade]).slice(0, 12000) }))
+    // Seções estruturadas (label + itens) só nos manuais em formato de checklist; o manual de NRs (tabela) segue só como texto.
+    const secoesDe = (v: unknown) => Array.isArray(v) ? (v as { label?: unknown; items?: unknown }[]).filter(x => x && typeof x.label === 'string' && Array.isArray(x.items)).map(x => ({ label: x.label as string, items: (x.items as unknown[]).map(String).filter(i => i.trim()) })) : undefined
+    D.manuais = ((data ?? []) as Linha[]).map(m => ({ titulo: s(m.titulo), categoria: cat.get(s(m.categoria_id)) ?? '', atualizado: dia(m.updated_at), conteudo: textoDe([m.secoes, m.conteudo, m.periodicidade]).slice(0, 12000), periodicidade: s(m.periodicidade) || undefined, secoes: secoesDe(m.secoes) }))
   })
   t('questionarios', async () => {
     const [{ data }, conv] = await Promise.all([admin.from('questionarios').select('id, titulo, publico, status, created_at'), todas(() => admin.from('questionario_convites').select('questionario_id, status'))])

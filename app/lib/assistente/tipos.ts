@@ -46,7 +46,9 @@ export type Sugestao = { id: string; texto: string; data: string; lida: boolean 
 export type Observacao = { id: string; categoria: string; subtab: string; coluna: string; motivo: string; parecer: string; atualizado: string; pendente: boolean }
 export type TreinamentoNr = { nome: string; descricao: string; exigencias: string[] }
 export type EmailPadrao = { titulo: string; cliente: string; categoria: string; assunto: string; tags: string[]; atualizado: string }
-export type Manual = { titulo: string; categoria: string; atualizado: string; conteudo?: string }
+/** Seção de um manual (ex.: "Verificação", "Regra de data") com os itens a conferir. */
+export type SecaoManual = { label: string; items: string[] }
+export type Manual = { titulo: string; categoria: string; atualizado: string; conteudo?: string; periodicidade?: string; secoes?: SecaoManual[] }
 export type Contratante = { id: string; nome: string; segmento: string; campos: { rotulo: string; valor: string }[] }
 export type Questionario = { titulo: string; publico: string; status: string; enviados: number; respondidos: number; criadoEm: string }
 

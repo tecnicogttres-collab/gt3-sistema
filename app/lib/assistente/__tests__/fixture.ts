@@ -140,6 +140,13 @@ export function gerarDados(u: Usuario): Dados {
       { titulo: 'Vinculação de prestador (GT0120)', categoria: 'Cadastro', atualizado: '2026-11-20' },
       { titulo: 'Avaliação de PCMSO', categoria: 'SST', atualizado: '2026-12-03' },
       { titulo: 'Cadastro de veículos (GT0210)', categoria: 'Cadastro', atualizado: '2026-08-14' },
+      // manuais em formato de checklist (seções com itens): base dos testes de "critérios de EPI"
+      { titulo: 'EPI - Ficha de Entrega', categoria: 'Funcionários', atualizado: '2026-11-01', periodicidade: 'Anual', conteudo: 'Razão social Número do CA NR 35 cinto talabarte',
+        secoes: [{ label: 'Verificação', items: ['Razão social', 'Número do CA de cada equipamento (obrigatório para EPI)'] }, { label: 'NR 35', items: ['Verificar se há equipamentos para trabalho em altura na ficha'] }] },
+      { titulo: 'EPI Alimentar', categoria: 'Alimentar', atualizado: '2026-11-02', periodicidade: 'Condicional', conteudo: 'Validade de 60 dias',
+        secoes: [{ label: 'Verificação', items: ['Validade de 60 dias, exceto supervisoras de contrato'] }] },
+      { titulo: 'Regras — Sócio', categoria: 'Geral', atualizado: '2026-11-03', conteudo: 'Isentar EPI somente quando não realizar atividades operacionais',
+        secoes: [{ label: 'Isenções', items: ['Isentar EPI somente quando não realizar atividades operacionais', 'Isentar o ASO somente quando não realizar atividades em altura'] }] },
     ],
     contratantes: [
       { id: 'c1', nome: 'Marcopolo', segmento: 'Carrocerias', campos: [{ rotulo: 'TELEFONE', valor: '(54) 3209-4000' }, { rotulo: 'E-MAIL', valor: 'sst@exemplo-marcopolo.com.br' }, { rotulo: 'INTEGRAÇÃO', valor: 'Presencial às terças' }, { rotulo: 'GT0120', valor: 'Vincular por unidade' }] },

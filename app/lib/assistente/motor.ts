@@ -1362,6 +1362,26 @@ export function criarMotor(opts: OpcoesMotor) {
 
   /* ----- roteamento: perguntas especiais primeiro, depois o catálogo de módulos ----- */
   const algumModulo = (t: string) => Object.values(MOD).some(M => M.re.test(t))
+
+  /* ----- critérios dos manuais: "critérios de EPI", "o que olhar na ficha de EPI", "regras do sócio" ----- */
+  const PEDE_CRITERIO = /criterio|o que (olhar|conferir|verificar|checar|analisar|observar|ver|devo (olhar|conferir|verificar|checar)|preciso (olhar|conferir|verificar|checar))|como (conferir|verificar|checar|analisar|avaliar|olhar)|\b(conferir|verificar|checar|checklist|requisitos?|exigenc\w*|regras?)\b|quais (itens|pontos)|pontos? de atencao/
+  const ASSUNTO_STOP = /^(criterios?|olhar|conferir|verificar|checar|analisar|observar|requisitos?|exigenc\w*|regras?|itens|pontos?|atencao|checklist|manuais?|procedimentos?|devo|preciso)$/
+  /** Manuais do assunto: os que têm o termo no título (principais) e os que só o citam em alguma seção (outros). */
+  const manuaisDoAssunto = (t: string) => {
+    const ws = termos(t).filter(w => !ASSUNTO_STOP.test(w)); if (!ws.length) return null
+    const casa = (txt: string, w: string) => norm(txt).split(' ').some(x => x.startsWith(SIGLAS.test(w) ? w : radical(w)))
+    const rows = D.manuais.map(m => {
+      // no título o casamento é mais estrito que no conteúdo ("sócios" não pode puxar "Social")
+      const tit = ws.filter(w => norm(m.titulo).split(' ').some(x => x.startsWith(w.replace(/s$/, '')))).length
+      const secs = (m.secoes ?? []).map(s => ({ label: s.label, hit: s.items.filter(i => ws.some(w => casa(i, w))), lab: ws.some(w => casa(s.label, w)) }))
+      const cont = secs.some(x => x.hit.length || x.lab) || (!m.secoes && ws.some(w => casa(m.conteudo ?? '', w)))
+      return { m, tit, secs, cont }
+    }).filter(x => x.tit || x.cont)
+    if (!rows.length) return null
+    const max = Math.max(...rows.map(x => x.tit))
+    const principais = max ? rows.filter(x => x.tit === max) : []
+    return { ws, principais, outros: rows.filter(x => !principais.includes(x)) }
+  }
   const ESPECIAIS: [string, RegExp, ((t: string, c: Ctx) => boolean)?][] = [
     // escala diária de revisores (não confundir com as inconsistências registradas)
     ['escala_bsa', /\bescala\b.*(bsa|revis)|(bsa|revis\w*).*\bescala\b|quem (e (o |a )?)?(revisa|revisam|revisara|revisor\w*|esta revisando|vai revisar|faz a revisao)\b|\brevisor\w*\b/, t => !/trainee|inconsist|\bmais\b/.test(t)],
@@ -1370,6 +1390,8 @@ export function criarMotor(opts: OpcoesMotor) {
     ['agradece', /^(obrigad\w*|valeu|show|perfeito|otimo|beleza|massa|legal|certo|ok|entendi|blz|joia|tranquilo)\b/, t => t.split(' ').length <= 4 && !/\d/.test(t)],
     ['ajuda', /\bajuda\b|o que (voce|tu) (sabe|faz|responde|consegue)|o que (posso|consigo|da para|da pra|eu posso) (perguntar|consultar|saber)|exemplos? de pergunta|como (te |voce )?(uso|funciona)|^\s*(menu|comandos|help)\s*$/],
     ['frase', /frase do dia|frase de hoje|frases? diaria|mensagem do dia/],
+    // critérios do manual por assunto: só quando algum manual realmente trata do assunto (senão segue o fluxo normal)
+    ['manual_criterios', PEDE_CRITERIO, t => pode('manuais') && (!algumModulo(t) || MOD.manuais.re.test(t)) && !!manuaisDoAssunto(t)],
     // café da escala (não "sugestão sobre o café", não lembrete, não empresa com "café" no nome)
     ['cafe', /\bcafe\b|\bcafezinho\b/, (t, c) => !/sugest|ideia|lembrete|lembrar/.test(t) && !c.empresa],
     ['pdi_privado', /eneagrama|\bmbti\b|\bdisc\b|perfil comportamental|teste (comportamental|de perfil|dos animais)|\banimal\b.*\bperfil|autoavaliac|avaliacao diretiva|nota (do|da|de) pdi|notas? (do|da) (pdi|avaliacao)|anotac\w* (do|de|da) pdi|diario (do|de|da) pdi/],
@@ -1457,6 +1479,37 @@ export function criarMotor(opts: OpcoesMotor) {
   const GRUPOS_CONT = [/\b(de|pela|na|a) (manha|tarde|noite)\b|\b\d{1,2}h\d*\b|\b(depois|antes) das? \d+h?/g, /vencid\w*|atrasad\w*|vencend\w*|a vencer|proxim\w*|\bvenc\w*|urgente\w*/g,
     /pendente\w*|aguardando( ciencia)?|em tratativa|em andamento|andamento|resolvid\w*|aprovad\w*|abert\w*|encerrad\w*|\bativ[oa]s?\b|histori\w*|finalizad\w*|exclui\w*|sem definic\w*|conclu\w*|\blidas?\b|nao lid\w*|\bnovas?\b|a discutir|com erro|erro corrigido/g,
     /\bnr \d{1,2}\b/g, /integrac\w*|\bcontatos?\b|telefone|\bemails?\b|cracha\w*|\blogins?\b|autorizac\w*|ferias coletivas/g, /\bpgr\b|pcmso|ltcat|funcionari\w*|\bempresas\b|\bbsa\b/g]
+  /** Critérios dos manuais sobre um assunto: cada manual do assunto, com as seções e os itens a conferir. */
+  E_.manual_criterios = c => {
+    if (!pode('manuais')) return negado('Manuais', 'manuais')
+    const a = manuaisDoAssunto(c.t)
+    const acao = { rotulo: 'Abrir Manuais', link: '/manuais' }
+    if (!a) return resp({ entendeu: false, texto: 'Não achei esse assunto nos manuais que você pode ver.', acao })
+    const assunto = a.ws.join(' ').toUpperCase()
+    const bloco = (x: (typeof a.principais)[number]): Secao => ({
+      titulo: [x.m.titulo, x.m.categoria, x.m.periodicidade ? `periodicidade: ${x.m.periodicidade}` : ''].filter(Boolean).join(' · '),
+      linhas: x.m.secoes?.length
+        ? x.m.secoes.filter(s => s.items.length).map(s => ({ titulo: s.label, detalhe: s.items.map(i => `• ${i}`).join('\n') }))
+        : [{ titulo: 'Este manual ainda não tem seções detalhadas', detalhe: corta(x.m.conteudo ?? '', 240) || null }],
+      acao,
+    })
+    const outros: Secao[] = a.outros.length ? [{
+      titulo: a.principais.length ? `Outros manuais que também citam ${assunto}` : `Manuais que citam ${assunto}`,
+      linhas: a.outros.map(x => {
+        const trechos = x.secs.filter(s => s.hit.length || s.lab).slice(0, 3).map(s => `${s.label}: ${corta((s.hit.length ? s.hit : []).join(' · '), 200)}`.replace(/: $/, ''))
+        return { titulo: x.m.titulo, direita: x.m.categoria || null, detalhe: trechos.join('\n') || null }
+      }),
+      acao,
+    }] : []
+    const n = a.principais.length
+    return resp({
+      titulo: n ? `${assunto}: o que olhar em cada manual` : `${assunto} nos manuais`,
+      valor: n ? plural(n, 'manual', 'manuais') : plural(a.outros.length, 'manual cita', 'manuais citam'),
+      texto: n ? 'Cada manual abaixo traz o que conferir, separado por seção.' : 'Nenhum manual tem esse assunto no título; veja onde ele aparece.',
+      depois: [...a.principais.map(bloco), ...outros], fonte: 'Manuais', chips: ['Manuais de cadastro', 'O que você sabe responder?'],
+    })
+  }
+
   /** Quem revisa BSA no dia ou no período, dia por dia (sem período: hoje). */
   E_.escala_bsa = c => {
     if (!pode('revisao')) return negado('Revisões BSA', 'revisao')
@@ -1544,7 +1597,7 @@ export function criarMotor(opts: OpcoesMotor) {
       ciencia: ['legislacoes', 'designacoes', 'enquetes'],
       pdi_conversas: ['pdis', 'pdiCiclos', 'pdiAcoes'],
       atrasados: ['designacoes', 'pdis', 'pdiAcoes', 'lembretes', 'legislacoes', 'pessoas'],
-      contratantes: ['contratantes'], escala_bsa: ['escalaBsa'],
+      contratantes: ['contratantes'], escala_bsa: ['escalaBsa'], manual_criterios: ['manuais', 'pessoas'],
       ficha_pessoa: ['pessoas', 'ramais', 'aniversarios', 'homeOffice', 'ferias', 'designacoes', 'prioridades', 'pdis', 'pdiCiclos'],
       agenda: ['cafe', 'designacoes', 'lembretes', 'pdis', 'pdiAcoes', 'pdiCiclos', 'enquetes', 'ferias', 'homeOffice', 'aniversarios', 'pessoas'],
       resumo: ['homeOffice', 'ferias', 'aniversarios', 'designacoes', 'prioridades', 'legislacoes', 'enquetes', 'lembretes', 'revisoesBsa', 'revisoesTrainee', 'sugestoes'],
