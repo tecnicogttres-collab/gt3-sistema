@@ -12,7 +12,7 @@ export const PARADAS = new Set(('quais qual quanto quantos quantas quando onde c
 export const radical = (w: string) => { const b = w.replace(/(oes|aes)$/, 'o').replace(/s$/, ''); return b.slice(0, Math.max(4, b.length - 1)) }
 
 const GENERICO = /^(acoes|acao|observac|parecer|requisit|retorno|emails?|modelos?|manua|procediment|homes?|office|ferias|folgas?|aniversari|ramais|ramal|revis|trainees?|pdis?|prioridade|tarefa|sugest|lembrete|enquete|legisla|notificac|reprovad|designad|designac|questionari|pesquisa|documentos?|usuarios?|contratantes?|clientes?|prestador|empresas?|registros?|informac|assistente|maior|menor|ranking|top|agrup|compar|soma|total|valor|quantidade|relacao|numero|existe|alguma?|nenhum|cadastrad|todas?|todos|lista|mostr|quero|preciso|saber|tenho|temos|vamos|teremos|ainda|aberto|abertas?|abertos|meus?|minhas?|designados?|vencid|atrasad|urgent|ativ|tratativ|cienc|andamento|aguardando|resolvid|pendent|bsa|campanh|divulgac|terceir|concess|anotac|cronogram|etapas?|repositori|medic|cronometr|melhori|atas?|parecer|anexos?|arquivos?|workflows?|escala)/
-export const SIGLAS = /^(nr|pgr|pcmso|ltcat|aso|epi|crlv|ctps|cnpj|mei|bsa|pls|csg|imec|cat|fgts|gfip|sst|gt\d{4})$/
+export const SIGLAS = /^(nr|pgr|pcmso|ltcat|aso|epi|crlv|ctps|cnpj|cnh|rpa|ppp|cpf|mei|bsa|pls|csg|imec|cat|fgts|gfip|sst|gt\d{4})$/
 // palavras de 4+ letras que não são comuns ("café", "obra") também filtram
 export const termos = (t: string) => t.split(' ').filter(w => !GENERICO.test(w) && ((w.length >= 4 && !COMUNS.has(w)) || SIGLAS.test(w)) && !PARADAS.has(w) && !/^\d/.test(w))
 

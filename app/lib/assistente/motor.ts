@@ -707,7 +707,7 @@ export function criarMotor(opts: OpcoesMotor) {
     return { sel: n ? s.slice(0, n) : s, rot: (antigo ? 'mais antigas' : 'mais recentes') + (n ? ` (${n})` : '') }
   }
 
-  type Ctx = { t: string; periodo: Periodo | null; empresa: string | null; pessoa: string | null; _dois?: [Periodo, Periodo] | null }
+  type Ctx = { t: string; periodo: Periodo | null; empresa: string | null; pessoa: string | null; _dois?: [Periodo, Periodo] | null; bruto?: string }
 
   /** Buscas interligadas: da empresa/pessoa citada, sugere os outros módulos que o perfil pode ver. */
   function chipsRelacionados(M: Ficha, c: Ctx): string[] {
@@ -1368,7 +1368,10 @@ export function criarMotor(opts: OpcoesMotor) {
   const ASSUNTO_STOP = /^(criterios?|olhar|conferir|verificar|checar|analisar|observar|requisitos?|exigenc\w*|regras?|itens|pontos?|atencao|checklist|manuais?|procedimentos?|devo|preciso)$/
   /** Manuais do assunto: os que têm o termo no título (principais) e os que só o citam em alguma seção (outros). */
   const manuaisDoAssunto = (t: string) => {
-    const ws = termos(t).filter(w => !ASSUNTO_STOP.test(w)); if (!ws.length) return null
+    let ws = termos(t).filter(w => !ASSUNTO_STOP.test(w))
+    // título feito de palavras "comuns" ("Docs Pessoais"): sem termo forte, usa as palavras da pergunta (só casam com o título)
+    if (!ws.length) ws = t.split(' ').filter(w => w.length >= 3 && !ASSUNTO_STOP.test(w) && !/^(como|que|qual|quais|para|com|sem|dos|das|nos|nas|uma|uns|por|tem)$/.test(w))
+    if (!ws.length) return null
     const casa = (txt: string, w: string) => norm(txt).split(' ').some(x => x.startsWith(SIGLAS.test(w) ? w : radical(w)))
     const rows = D.manuais.map(m => {
       // no título o casamento é mais estrito que no conteúdo ("sócios" não pode puxar "Social")
@@ -1382,6 +1385,23 @@ export function criarMotor(opts: OpcoesMotor) {
     const principais = max ? rows.filter(x => x.tit === max) : []
     return { ws, principais, outros: rows.filter(x => !principais.includes(x)) }
   }
+  const PEDE_MANUAL = /\bmanual\b|\bmanuais\b|\bprocedimentos?\b|passo a passo|o que (tem|diz|fala) (no|do|sobre)/
+  /** A pergunta é sobre o conteúdo de um manual? Pedido de critério ("critérios de EPI") vale sobre qualquer módulo cujo
+   *  nome não seja o assunto; "manual de EPI" ou só "EPI" só quando o título de um manual (com seções) é o próprio assunto. */
+  const claimManual = (t: string, tb: string, c: Ctx): boolean => {
+    if (!pode('manuais')) return false
+    const crit = PEDE_CRITERIO.test(tb), man = PEDE_MANUAL.test(tb)
+    if (!crit && !man && t.split(' ').length > 8) return false
+    if (!crit && /\bmanuais\b/.test(tb)) return false // "manuais de cadastro": é a lista da categoria, não o conteúdo
+    const a = manuaisDoAssunto(t); if (!a) return false
+    // forte: todas as palavras do assunto estão no título de um (poucos) manual com seções
+    const forte = a.principais.length > 0 && a.principais.length <= 4 && a.principais.some(x => x.tit === a.ws.length && !!x.m.secoes?.length)
+    // título de 2+ palavras é muito específico: vale mais que um nome de empresa/módulo que casou por parecença
+    const especifico = forte && a.ws.length >= 2
+    if (c.empresa && !especifico) return false
+    const livre = !algumModulo(t) || MOD.manuais.re.test(t)
+    return crit ? forte || livre : forte && (livre || especifico) && !c.pessoa
+  }
   const ESPECIAIS: [string, RegExp, ((t: string, c: Ctx) => boolean)?][] = [
     // escala diária de revisores (não confundir com as inconsistências registradas)
     ['escala_bsa', /\bescala\b.*(bsa|revis)|(bsa|revis\w*).*\bescala\b|quem (e (o |a )?)?(revisa|revisam|revisara|revisor\w*|esta revisando|vai revisar|faz a revisao)\b|\brevisor\w*\b/, t => !/trainee|inconsist|\bmais\b/.test(t)],
@@ -1390,8 +1410,6 @@ export function criarMotor(opts: OpcoesMotor) {
     ['agradece', /^(obrigad\w*|valeu|show|perfeito|otimo|beleza|massa|legal|certo|ok|entendi|blz|joia|tranquilo)\b/, t => t.split(' ').length <= 4 && !/\d/.test(t)],
     ['ajuda', /\bajuda\b|o que (voce|tu) (sabe|faz|responde|consegue)|o que (posso|consigo|da para|da pra|eu posso) (perguntar|consultar|saber)|exemplos? de pergunta|como (te |voce )?(uso|funciona)|^\s*(menu|comandos|help)\s*$/],
     ['frase', /frase do dia|frase de hoje|frases? diaria|mensagem do dia/],
-    // critérios do manual por assunto: só quando algum manual realmente trata do assunto (senão segue o fluxo normal)
-    ['manual_criterios', PEDE_CRITERIO, t => pode('manuais') && (!algumModulo(t) || MOD.manuais.re.test(t)) && !!manuaisDoAssunto(t)],
     // café da escala (não "sugestão sobre o café", não lembrete, não empresa com "café" no nome)
     ['cafe', /\bcafe\b|\bcafezinho\b/, (t, c) => !/sugest|ideia|lembrete|lembrar/.test(t) && !c.empresa],
     ['pdi_privado', /eneagrama|\bmbti\b|\bdisc\b|perfil comportamental|teste (comportamental|de perfil|dos animais)|\banimal\b.*\bperfil|autoavaliac|avaliacao diretiva|nota (do|da|de) pdi|notas? (do|da) (pdi|avaliacao)|anotac\w* (do|de|da) pdi|diario (do|de|da) pdi/],
@@ -1416,6 +1434,7 @@ export function criarMotor(opts: OpcoesMotor) {
     // específico ("melhorias das férias", "campanha de aniversário", "ata sobre home office"), ele vale antes das regras gerais
     const CONVERSA = new Set(['saudacao', 'agradece', 'ajuda', 'frase', 'comparar', 'pdi_privado'])
     for (const [id, re, cond] of ESPECIAIS) if (CONVERSA.has(id) && re.test(t) && (!cond || cond(t, c))) return id
+    if (claimManual(t, c.bruto ?? t, c)) return 'manual_criterios'
     if (/ferias coletivas|recesso/.test(t)) return c.empresa ? 'ficha' : 'coletivas'
     if (c.empresa && tipoEmpresa(c.empresa) === 'contratante' && !/emails? padr|modelos? de email|designac|reprovad|workflow|terceira|\batas?\b|manua|cronograma|observac|campanha|legisla|nr \d/.test(t)
       && (/integrac|\bcontatos?\b|telefone|cracha|autorizac|\bemail\b|\blogin|gt ?\d{3,4}\b/.test(t) || (!algumModulo(t) && !/revis|prioridade|atrasad|vencid|agenda/.test(t) && camposPedidos(t, c.empresa).achados.length > 0))) return 'ficha'
@@ -1537,6 +1556,7 @@ export function criarMotor(opts: OpcoesMotor) {
     const c: Ctx = { t, periodo: periodo(tSemEmp, hoje), empresa: emp?.nome ?? null, pessoa: acharPessoa(tSemEmp) }
     if (ultimo && /(mesmo|nesse|neste|desse|deste|no) periodo|mesma (epoca|data)/.test(t)) { c.periodo = c.periodo || ultimo.periodo; c.pessoa = c.pessoa || ultimo.pessoa; c.empresa = c.empresa || ultimo.empresa }
     const bruto = norm(texto)
+    c.bruto = bruto // texto original normalizado: o pré-processamento tira palavras como "verificar" de c.t
     let rota = /\bajuda\b|o que (voce|tu) (sabe|faz|responde|consegue)|o que (posso|consigo|da para|da pra|eu posso) (perguntar|consultar|saber)|como (te |voce )?(uso|funciona)/.test(bruto) ? 'ajuda' : rotear(c)
     let continua = false
     const pedeDetalhe = !!ultimo && /^(quais|quem|que) (foram|sao|seriam|e|eram)( (essas|esses|elas|eles|isso))?$|^(lista|listagem|detalh\w*|abre|abrir|ver) (isso|essas|esses|tudo|elas|eles)$|^(detalhes|detalha|me da a lista|quais sao|quais|a lista|a listagem|listagem)$/.test(t)
