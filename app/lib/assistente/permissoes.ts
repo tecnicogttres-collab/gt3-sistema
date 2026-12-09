@@ -42,5 +42,5 @@ export function mensagemSemAcesso(u: Usuario, nomeModulo: string, moduloId: stri
   }
 }
 
-/** Fase de teste: botão e API só para admin. Mude para true para liberar a toda a equipe. */
-export const ASSISTENTE_PARA_TODOS: boolean = false
+/** Liberado para toda a equipe (todos os perfis). Volte para false para restringir ao admin (botão e API). */
+export const ASSISTENTE_PARA_TODOS: boolean = true
