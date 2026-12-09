@@ -59,7 +59,9 @@ describe('atalho direto para o registro', () => {
   })
   it('o que está atrasado: cada item leva ao registro', () => {
     const r = perguntar('Fernanda', 'o que está atrasado?')
-    expect(links(r)).toEqual(expect.arrayContaining(['/designacao-reprovados?d=d2', '/pdi', '/lembretes?highlight=l1']))
+    expect(links(r)).toEqual(expect.arrayContaining(['/designacao-reprovados?d=d2', '/pdi']))
+    expect(links(r)).not.toContain('/lembretes?highlight=l1') // lembrete de outra pessoa não é da Fernanda
+    expect(links(perguntar('Marcio', 'o que está atrasado?'))).toContain('/lembretes?highlight=l1')
   })
 })
 

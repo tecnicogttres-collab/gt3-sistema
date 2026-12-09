@@ -110,11 +110,18 @@ const CASOS: [string, string | string[], RegExp, Chk?][] = [
   [M, 'ações de pdi da Bruna', /mod:pdi/, { tem: 'Liderança de reuniões' }],
   [M, 'ações de pdi por pessoa', /mod:pdi/, { tem: 'por pessoa' }],
   // ---- lembretes (visibilidade)
-  [F, 'lembretes', /mod:lembretes/, { tem: ['Renovar alvará', 'Reunião de equipe'], nao: 'Backup do servidor' }],
-  [B, 'lembretes', /mod:lembretes/, { nao: ['Renovar alvará', 'Backup do servidor'] }],
-  [M, 'lembretes', /mod:lembretes/, { tem: 'Backup do servidor', nao: 'Renovar alvará' }],
+  // colaborador/trainee: só os dele; gestão: os dele + os da equipe
+  [F, 'lembretes', /mod:lembretes/, { tem: 'Renovar alvará', nao: ['Reunião de equipe', 'Enviar relatório mensal', 'Backup do servidor'] }],
+  [B, 'lembretes', /mod:lembretes/, { nao: ['Renovar alvará', 'Backup do servidor', 'Reunião de equipe'] }],
+  [M, 'lembretes', /mod:lembretes/, { tem: ['Backup do servidor', 'Renovar alvará', 'Reunião de equipe'] }],
+  [R, 'lembretes', /mod:lembretes/, { tem: ['Backup do servidor', 'Renovar alvará', 'Reunião de equipe'] }],
   [F, 'meus lembretes', /mod:lembretes/, { tem: 'Renovar alvará', nao: 'Reunião de equipe' }],
-  [F, 'lembretes vencidos', /mod:lembretes/, { tem: ['1 lembrete', 'Enviar relatório mensal'] }],
+  [M, 'meus lembretes', /mod:lembretes/, { tem: ['Backup do servidor', 'Reunião de equipe'], nao: 'Renovar alvará' }],
+  [M, 'lembretes da Fernanda', /mod:lembretes/, { tem: 'Renovar alvará', nao: 'Backup do servidor' }],
+  [F, 'lembretes da Bruna', /sem_acesso/, { tem: 'só permite ver os seus lembretes', nao: ['Renovar alvará', 'Reunião de equipe'] }],
+  [F, 'lembretes vencidos', /mod:lembretes/, { nao: 'Enviar relatório mensal' }],
+  [M, 'lembretes vencidos', /mod:lembretes/, { tem: ['1 lembrete', 'Enviar relatório mensal'] }],
+  [R, 'lembretes vencidos', /mod:lembretes/, { tem: ['1 lembrete', 'Enviar relatório mensal'] }],
   [F, 'qual o próximo lembrete', /mod:lembretes/, { tem: 'Próximo' }],
   // ---- legislações, enquetes, ciência
   [F, 'legislações', /mod:legislacoes/, { tem: '2 legislações', nao: 'Resolução interna' }],
@@ -158,7 +165,7 @@ const CASOS: [string, string | string[], RegExp, Chk?][] = [
   // ---- meu dia
   [F, 'o que tenho pra hoje?', /agenda/],
   [F, 'minha agenda da semana', /agenda/, { tem: 'Confraternização', nao: ['Liderança', 'Backup'] }],
-  [F, 'o que está atrasado?', /atrasados/, { tem: ['3 itens', 'Excel avançado', 'Transportes Silva', 'Enviar relatório mensal'], nao: ['Liderança', 'Eletro Serra'] }],
+  [F, 'o que está atrasado?', /atrasados/, { tem: ['2 itens', 'Excel avançado', 'Transportes Silva'], nao: ['Liderança', 'Eletro Serra', 'Enviar relatório mensal'] }],
   [F, 'tenho algo atrasado?', /atrasados/, { tem: 'Sim' }],
   [F, 'o que está atrasado da Bruna', /atrasados/, { tem: ['Bruna', 'Metalúrgica Caxias'], nao: 'Liderança' }],
   [M, 'o que está atrasado?', /atrasados/, { tem: 'Eletro Serra' }],

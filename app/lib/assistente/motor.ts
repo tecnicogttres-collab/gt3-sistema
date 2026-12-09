@@ -113,7 +113,17 @@ export function criarMotor(opts: OpcoesMotor) {
   const lembOcc = (r: Lembrete): LembreteOcorrencia => ({ periodo: r.periodo as Period, data_inicio: r.dataInicio, hora_inicio: r.horaInicio, dia_semana: r.diaSemana, semana_ordinal: r.semanaOrdinal })
   const lembVig = (r: Lembrete) => ocorrenciaVigente(lembOcc(r), new Set(r.confirmadas), agora, r.adiamento)
   const lembVencido = (r: Lembrete) => isLembreteOverdue(lembOcc(r), new Set(r.confirmadas), agora, r.adiamento)
-  const lembreteVisivel = (r: Lembrete) => r.visibilidade === 'proprio' ? r.criadoPor === U.id : r.visibilidade === 'selecionados' ? (r.criadoPor === U.id || r.destinatarios.includes(U.id)) : true
+  /** Lembrete que é meu: criei ou sou destinatário. */
+  const lembreteMeu = (r: Lembrete) => r.criadoPor === U.id || r.destinatarios.includes(U.id)
+  /** Colaborador/trainee: só os meus. Gestão: os meus + os da equipe (admin: de todos; gestor: os de colaborador/trainee;
+   *  os marcados para "toda a equipe" aparecem para a gestão), igual à tela de Lembretes. */
+  const lembreteVisivel = (r: Lembrete) => {
+    if (lembreteMeu(r)) return true
+    if (!gestao) return false
+    if (r.visibilidade === 'todos') return true
+    const dono = pessoaPorId.get(r.criadoPor ?? '')?.papel
+    return U.papel === 'admin' || dono === 'colaborador' || dono === 'trainee'
+  }
   const pdiNome = new Map(D.pdis.map(p => [p.id, p.nome]))
   const pdiDono = new Map(D.pdis.map(p => [p.id, p.colaboradorId]))
   const pdiMeu = (pdiId: string) => U.pdiIds.includes(pdiId) || pdiDono.get(pdiId) === U.id
@@ -381,7 +391,10 @@ export function criarMotor(opts: OpcoesMotor) {
       data: r => lembVig(r)?.data ?? null, rotData: 'próxima ocorrência', aberto: r => !!lembVig(r), vencido: r => lembVencido(r), padraoAbertos: true, rotAbertos: 'pendentes', aviso: 7,
       titulo: r => r.titulo, detalhe: r => [PERIODO_LEMBRETE[r.periodo] ?? r.periodo, r.horaInicio ? `às ${r.horaInicio.slice(0, 5)}` : null, r.visibilidade === 'todos' ? 'equipe' : r.visibilidade === 'proprio' ? 'só seu' : 'pessoas selecionadas', lembVencido(r) ? 'vencido' : null].filter(Boolean).join(' · '),
       status: [['vencidos', /vencid|atrasad/, r => lembVencido(r)]],
-      texto: r => r.titulo, pessoaMinha: r => r.criadoPor === U.id || r.destinatarios.includes(U.id),
+      texto: r => r.titulo, pessoaMinha: lembreteMeu,
+      // da pessoa = quem criou ou é destinatário (para "toda a equipe" sem destinatários, só o criador)
+      pessoas: r => [nomeDe(r.criadoPor), ...r.destinatarios.map(nomeDe)],
+      escopoProprio: lembreteMeu, msgEscopo: 'Seu perfil só permite ver os seus lembretes. Os da equipe aparecem para a gestão.',
       necessidades: ['lembretes'], link: r => `/lembretes?highlight=${enc(r.id)}`,
     },
     enquetes: {
@@ -1077,7 +1090,7 @@ export function criarMotor(opts: OpcoesMotor) {
         const itens: (Linha & { mod: string; quem: string[] })[] = []
         if (pode('designacao_reprovados')) D.designacoes.filter(x => desigVencida(x) && (id ? x.responsaveis.includes(id) : true)).forEach(x => itens.push({ mod: 'Designação', quem: nomesResp(x), titulo: MOD.designacoes.titulo(x), direita: br(x.data), detalhe: `Designação · Dia ${desigDia(x)} · ${desigTratLabel(x)} · resp.: ${nomesResp(x).join(', ')}`, atrasado: true, link: MOD.designacoes.link!(x) }))
         if (pode('pdi')) D.pdiAcoes.filter(a => MOD.pdi.vencido!(a) && (id ? (id === U.id ? pdiMeu(a.pdiId) : pdiDaPessoa(a.pdiId, nome)) : gestao || pdiMeu(a.pdiId))).forEach(a => itens.push({ mod: 'PDI', quem: [pdiNome.get(a.pdiId) ?? ''], titulo: a.competencia || 'Ação de PDI', direita: a.termino ? br(a.termino) : null, detalhe: `Ação de PDI · ${pdiNome.get(a.pdiId)} · ${a.status}`, atrasado: true, link: MOD.pdi.link!(a) }))
-        if (pode('lembretes') && (!id || id === U.id)) D.lembretes.filter(r => lembreteVisivel(r) && lembVencido(r)).forEach(r => itens.push({ mod: 'Lembrete', quem: [nomeDe(r.criadoPor)], titulo: r.titulo, direita: lembVig(r)?.data ? br(lembVig(r)!.data) : null, detalhe: 'Lembrete vencido (sem OK)', atrasado: true, link: MOD.lembretes.link!(r) }))
+        if (pode('lembretes') && (!id || id === U.id)) D.lembretes.filter(r => lembreteMeu(r) && lembVencido(r)).forEach(r => itens.push({ mod: 'Lembrete', quem: [nomeDe(r.criadoPor)], titulo: r.titulo, direita: lembVig(r)?.data ? br(lembVig(r)!.data) : null, detalhe: 'Lembrete vencido (sem OK)', atrasado: true, link: MOD.lembretes.link!(r) }))
         return itens
       }
       const porPessoa = gestao && /por pessoa|quem (esta|tem|ta) mais atrasad|mais atrasad|cada pessoa/.test(c.t)
@@ -1210,7 +1223,7 @@ export function criarMotor(opts: OpcoesMotor) {
       const id = alvo?.id ?? '__'; const nome = outra ?? U.nome
       const itens: (Linha & { d: string })[] = []
       if (pode('designacao_reprovados')) D.designacoes.filter(x => !desigFinalizada(x) && x.responsaveis.includes(id)).forEach(x => { const prazo = ymd(addD(parse(x.data), 2)); if (dentro(prazo, p) || prazo < H) itens.push({ d: prazo, titulo: MOD.designacoes.titulo(x), direita: br(prazo), detalhe: `Designação · ${desigTratLabel(x)} · Dia ${desigDia(x)}${desigVencida(x) ? ' (urgente)' : ''}`, atrasado: desigVencida(x), link: MOD.designacoes.link!(x) }) })
-      if (pode('lembretes') && !outra) D.lembretes.filter(lembreteVisivel).forEach(r => { const v = lembVig(r); if (v && (dentro(v.data, p) || lembVencido(r))) itens.push({ d: v.data, titulo: r.titulo, direita: br(v.data), detalhe: `Lembrete${r.horaInicio ? ' às ' + r.horaInicio.slice(0, 5) : ''}${lembVencido(r) ? ' · vencido' : ''}`, atrasado: lembVencido(r), link: MOD.lembretes.link!(r) }) })
+      if (pode('lembretes') && !outra) D.lembretes.filter(lembreteMeu).forEach(r => { const v = lembVig(r); if (v && (dentro(v.data, p) || lembVencido(r))) itens.push({ d: v.data, titulo: r.titulo, direita: br(v.data), detalhe: `Lembrete${r.horaInicio ? ' às ' + r.horaInicio.slice(0, 5) : ''}${lembVencido(r) ? ' · vencido' : ''}`, atrasado: lembVencido(r), link: MOD.lembretes.link!(r) }) })
       if (pode('pdi')) {
         const meus = (pid: string) => outra ? pdiDaPessoa(pid, nome) : pdiMeu(pid)
         D.pdiAcoes.filter(a => meus(a.pdiId) && norm(a.status) !== 'concluido' && a.termino && (dentro(a.termino, p) || a.termino < H)).forEach(a => itens.push({ d: a.termino!, titulo: a.competencia || 'Ação de PDI', direita: br(a.termino!), detalhe: `Ação de PDI · ${a.status}`, atrasado: a.termino! < H, link: MOD.pdi.link!(a) }))
@@ -1244,7 +1257,7 @@ export function criarMotor(opts: OpcoesMotor) {
       if (pode('prioridades')) { const pr = D.prioridades.filter(x => casaNome(x.responsavel, U.nome)); linhas.push({ titulo: 'Suas prioridades', direita: num(pr.length), detalhe: pr.map(x => x.empresa).slice(0, 6).join(', ') || '—' }) }
       if (pode('legislacoes')) { const l = D.legislacoes.filter(x => x.paraMim && !x.lida).length; linhas.push({ titulo: 'Legislações sem sua ciência', direita: num(l) }) }
       if (pode('enquetes')) { const e = D.enquetes.filter(x => x.paraMim && x.status === 'active' && !x.jaVotei).length; linhas.push({ titulo: 'Enquetes para responder', direita: num(e) }) }
-      if (pode('lembretes')) { const l = D.lembretes.filter(lembreteVisivel).filter(r => lembVig(r)?.data === dia || lembVencido(r)); linhas.push({ titulo: 'Lembretes de hoje e vencidos', direita: num(l.length), detalhe: l.map(r => r.titulo).slice(0, 5).join(', ') || '—', atrasado: l.some(lembVencido) }) }
+      if (pode('lembretes')) { const l = D.lembretes.filter(lembreteMeu).filter(r => lembVig(r)?.data === dia || lembVencido(r)); linhas.push({ titulo: 'Lembretes de hoje e vencidos', direita: num(l.length), detalhe: l.map(r => r.titulo).slice(0, 5).join(', ') || '—', atrasado: l.some(lembVencido) }) }
       if (pode('revisao')) linhas.push({ titulo: 'Revisões BSA pendentes', direita: num(D.revisoesBsa.filter(x => !x.resolvido).length) })
       if (pode('revisoes-trainee')) linhas.push({ titulo: U.papel === 'trainee' ? 'Suas revisões pendentes' : 'Revisões de trainee pendentes', direita: num(MOD.revisoesTrainee.dados().filter((x: R) => x.status === 'pending').length) })
       if (gestao && pode('sugestoes')) linhas.push({ titulo: 'Sugestões não lidas', direita: num(D.sugestoes.filter(x => !x.lida).length) })

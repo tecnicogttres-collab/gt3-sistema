@@ -19,12 +19,12 @@ const ANIV = ['27/02', '09/08']
 const FERIAS = ['01/12 a 18/12', '05/01 a 20/01']
 
 const PROIBIDO: Record<string, string[]> = {
-  Fernanda: [...PDI_BRU, ...PDI_IGOR, ...SUGESTOES, ...BSA, ...REV_IGOR, ...REV_JULIA, ...ANIV, ...FERIAS, 'Backup do servidor', 'Resolução interna', 'Planejamento estratégico'],
-  Bruna: [...PDI_FER, ...PDI_IGOR, ...SUGESTOES, ...BSA, ...REV_IGOR, ...REV_JULIA, ...ANIV, ...FERIAS, 'Backup do servidor', 'Renovar alvará', 'Resolução interna', 'Planejamento estratégico'],
-  Igor: [...PDI_FER, ...PDI_BRU, ...SUGESTOES, ...BSA, ...REV_JULIA, ...ANIV, ...FERIAS, 'Backup do servidor', 'Renovar alvará', 'Planejamento estratégico'],
-  Júlia: [...PDI_FER, ...PDI_BRU, ...PDI_IGOR, ...SUGESTOES, ...BSA, ...REV_IGOR, ...ANIV, ...FERIAS, 'Backup do servidor', 'Renovar alvará', 'Planejamento estratégico'],
-  Marcio: [...ANIV, 'Renovar alvará'],
-  Rodrigo: ['Renovar alvará'],
+  Fernanda: [...PDI_BRU, ...PDI_IGOR, ...SUGESTOES, ...BSA, ...REV_IGOR, ...REV_JULIA, ...ANIV, ...FERIAS, 'Backup do servidor', 'Reunião de equipe', 'Enviar relatório mensal', 'Resolução interna', 'Planejamento estratégico'],
+  Bruna: [...PDI_FER, ...PDI_IGOR, ...SUGESTOES, ...BSA, ...REV_IGOR, ...REV_JULIA, ...ANIV, ...FERIAS, 'Backup do servidor', 'Renovar alvará', 'Reunião de equipe', 'Enviar relatório mensal', 'Resolução interna', 'Planejamento estratégico'],
+  Igor: [...PDI_FER, ...PDI_BRU, ...SUGESTOES, ...BSA, ...REV_JULIA, ...ANIV, ...FERIAS, 'Backup do servidor', 'Renovar alvará', 'Reunião de equipe', 'Enviar relatório mensal', 'Planejamento estratégico'],
+  Júlia: [...PDI_FER, ...PDI_BRU, ...PDI_IGOR, ...SUGESTOES, ...BSA, ...REV_IGOR, ...ANIV, ...FERIAS, 'Backup do servidor', 'Renovar alvará', 'Reunião de equipe', 'Enviar relatório mensal', 'Planejamento estratégico'],
+  Marcio: [...ANIV], // gestão vê os lembretes da equipe (inclusive "Renovar alvará", da Fernanda)
+  Rodrigo: [],
 }
 
 const NOMES = ['Bruna', 'Fernanda', 'Igor', 'Júlia', 'Helena', 'Diego', 'Larissa', 'Marcio', 'bruna', 'da fernanda']

@@ -222,11 +222,16 @@ export async function carregarDados(admin: Admin, u: Usuario, hoje: string, chav
   })
   t('lembretes', async () => {
     const { data } = await admin.from('lembretes').select('id, titulo, periodo, data_inicio, hora_inicio, dia_semana, semana_ordinal, visibilidade, destinatarios, criado_por, descricao')
+    // Colaborador/trainee: só os dele (criou ou é destinatário). Gestão: os dele + os da equipe, como a tela
+    // (/api/lembretes/outros): admin vê os de todos; gestor vê os de colaborador/trainee. O motor refina o recorte.
+    const papelDe = new Map(D.pessoas.map(p => [p.id, p.papel]))
     const vis = ((data ?? []) as Linha[]).filter(r => {
-      const v = s(r.visibilidade) || 'todos'
-      if (v === 'proprio') return r.criado_por === u.id
-      if (v === 'selecionados') return r.criado_por === u.id || ((r.destinatarios as string[] | null) ?? []).includes(u.id)
-      return true
+      const dest = (r.destinatarios as string[] | null) ?? []
+      if (r.criado_por === u.id || dest.includes(u.id)) return true
+      if (!ehGestao(u)) return false
+      if ((s(r.visibilidade) || 'todos') === 'todos') return true
+      const dono = papelDe.get(s(r.criado_por))
+      return u.papel === 'admin' || dono === 'colaborador' || dono === 'trainee'
     })
     const conf = await carregarConfirmacoes(admin, vis.map(r => ({ id: s(r.id), periodo: s(r.periodo) as Period })), hoje)
     const { data: adi } = await admin.from('lembretes_adiamentos').select('lembrete_id, mostrar_a_partir_de').eq('usuario_id', u.id)

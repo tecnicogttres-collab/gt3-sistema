@@ -138,7 +138,18 @@ describe('Prioridades — 500 perguntas com gabarito', () => {
 /* ================= LEMBRETES ================= */
 describe('Lembretes — 500 perguntas com gabarito (visibilidade por pessoa)', () => {
   const pessoas = ['Marcio', 'Fernanda', 'Bruna', 'Rodrigo', 'Helena']
-  const visiveis = (quem: string) => { const u = usuario(quem); return dados(quem).lembretes.filter(r => r.visibilidade === 'proprio' ? r.criadoPor === u.id : r.visibilidade === 'selecionados' ? r.criadoPor === u.id || r.destinatarios.includes(u.id) : true) }
+  // colaborador/trainee: só os dele (criou ou é destinatário). Gestão: os dele + os da equipe (admin: todos; gestor: os de colaborador/trainee; "todos" sempre)
+  const visiveis = (quem: string) => {
+    const u = usuario(quem), d = dados(quem), ges = u.papel === 'gestor' || u.papel === 'admin'
+    const papelDe = new Map(d.pessoas.map(p => [p.id, p.papel]))
+    return d.lembretes.filter(r => {
+      if (r.criadoPor === u.id || r.destinatarios.includes(u.id)) return true
+      if (!ges) return false
+      if (r.visibilidade === 'todos') return true
+      const dono = papelDe.get(r.criadoPor ?? '')
+      return u.papel === 'admin' || dono === 'colaborador' || dono === 'trainee'
+    })
+  }
   const occ = (r: ReturnType<typeof visiveis>[0]) => ({ periodo: r.periodo as Period, data_inicio: r.dataInicio, hora_inicio: r.horaInicio, dia_semana: r.diaSemana, semana_ordinal: r.semanaOrdinal })
   const vig = (r: ReturnType<typeof visiveis>[0]) => ocorrenciaVigente(occ(r), new Set(r.confirmadas), AGORA, r.adiamento)
   const venc = (r: ReturnType<typeof visiveis>[0]) => isLembreteOverdue(occ(r), new Set(r.confirmadas), AGORA, r.adiamento)
