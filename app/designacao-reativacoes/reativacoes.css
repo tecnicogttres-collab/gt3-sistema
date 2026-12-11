@@ -83,7 +83,11 @@ textarea.in{min-height:70px;resize:vertical}
 .card.done{background:#FCFDFE}
 .card.flash{animation:rea-fl 1.6s ease-out 2}
 .ch{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
-.ch .nm{font-weight:700;font-size:15.5px}
+.ch .nm{font-weight:700;font-size:15.5px;background:none;border:0;padding:0;text-align:left}
+.ch .nm:hover{color:var(--pri);text-decoration:underline dotted}
+.ativ{margin-top:8px;font-size:13px;color:var(--mut)}
+.ativ.sim{background:#DCFCE7;border:1px solid #86EFAC;border-left:4px solid var(--grn);border-radius:8px;padding:8px 10px;color:#14532D;font-weight:700}
+.ativ-op{display:flex;flex-wrap:wrap;gap:8px}
 .ch .ct{font-size:12.5px;background:#F1F5F9;border-radius:6px;padding:2px 8px;color:#334155}
 .meta{font-size:12.5px;color:var(--mut)}
 .icob{background:none;border:1px solid transparent;border-radius:8px;width:34px;height:34px;font-size:15px}

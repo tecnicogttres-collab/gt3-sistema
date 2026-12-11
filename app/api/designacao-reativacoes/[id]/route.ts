@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server'
 import { contexto, erro, erroBanco, notificar, registrar, validarResponsavel } from '../../../lib/reativacoes-server'
-import { AREA_KEYS, AREAS, fmtData } from '../../../lib/reativacoes'
+import { AREA_KEYS, AREAS, fmtData, rotuloAtividade } from '../../../lib/reativacoes'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -10,9 +10,10 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (!c) return erro('Não autenticado', 401)
   const { admin, userId, gestao } = c
 
-  const { data: atual } = await admin.from('reativacoes')
-    .select('empresa_id, data_reativacao, obs, criado_por, reativacoes_frentes(id, area, responsavel_id, nao_aplicavel, status)')
+  const { data: atual, error: erroAtual } = await admin.from('reativacoes')
+    .select('empresa_id, data_reativacao, obs, alterou_atividade, criado_por, reativacoes_frentes(id, area, responsavel_id, nao_aplicavel, status)')
     .eq('id', id).maybeSingle()
+  if (erroAtual) return erroBanco(erroAtual)
   if (!atual) return erro('Reativação não encontrada', 404)
   if (!gestao && atual.criado_por !== userId) return erro('Só quem criou, gestor ou admin pode editar', 403)
 
@@ -33,6 +34,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   }
   const obs = String(body.obs ?? '').trim().slice(0, 2000) || null
   if (body.obs !== undefined && obs !== atual.obs) { update.obs = obs; historico.push('Observação alterada') }
+
+  if (typeof body.alterou_atividade === 'boolean' && body.alterou_atividade !== atual.alterou_atividade) {
+    update.alterou_atividade = body.alterou_atividade
+    historico.push(rotuloAtividade(body.alterou_atividade))
+  }
 
   // Valida todas as trocas antes de gravar qualquer coisa
   const trocas: { frenteId: string; patch: Record<string, unknown> }[] = []

@@ -34,11 +34,15 @@ export type Reativacao = {
   empresa_id: string
   data_reativacao: string
   obs: string | null
+  /** null = criada antes do campo existir. */
+  alterou_atividade: boolean | null
   criado_por: string | null
   created_at: string
   frentes: Record<Area, Frente>
   historico: Historico[]
 }
+export const rotuloAtividade = (alterou: boolean) => (alterou ? 'Empresa alterou atividade' : 'Empresa não alterou atividade')
+
 export type AjusteTipo = { id: string; area: Area; nome: string; ativo: boolean }
 export type Pertinencia = { usuario_id: string; pode_designar: boolean; empresa: boolean; pessoas: boolean }
 export type Pessoa = { id: string; nome: string; papel: string; ativo: boolean }

@@ -12,6 +12,9 @@ export const erro = (msg: string, status = 400) => Response.json({ error: msg },
 
 /** Erro do banco: se as tabelas ainda não existem, avisa que falta rodar o SQL. */
 export function erroBanco(e: { message: string; code?: string }) {
+  if (/alterou_atividade/.test(e.message)) {
+    return erro('Falta um campo no banco. Rode sql/designacao-reativacoes-atividade.sql no Supabase.', 503)
+  }
   if (e.code === '42P01' || e.code === 'PGRST205' || /reativacoes.*(does not exist|schema cache)/i.test(e.message)) {
     return Response.json({ error: 'As tabelas ainda não existem. Rode sql/designacao-reativacoes.sql no Supabase.', semTabela: true }, { status: 503 })
   }

@@ -34,6 +34,28 @@ function Indicador({ titulo, itens, inclNA, total }: { titulo: string; itens: It
   )
 }
 
+/** % por reativação (não por frente). As criadas antes do campo ficam fora do cálculo. */
+function Atividade({ itens }: { itens: Item[] }) {
+  const rs = [...new Set(itens.map(i => i.r))]
+  const sim = rs.filter(r => r.alterou_atividade === true).length
+  const nao = rs.filter(r => r.alterou_atividade === false).length
+  const tot = sim + nao
+  const sem = rs.length - tot
+  return (
+    <section className="pnl ajw">
+      <div className="row">
+        <h3>🏭 Alteração de atividade</h3><span className="sp1" />
+        <span className="meta">{tot} reativação(ões) informada(s){sem > 0 && ` · ${sem} sem informação, fora do %`}</span>
+      </div>
+      <div style={{ margin: '10px 0 0' }}><Barra total={tot} partes={[[sim, ST.feito.c], [nao, ST.na.c]]} /></div>
+      <div className="kl">
+        <span><i className="lg" style={{ background: ST.feito.c }} />Alterou atividade: {sim} ({pct(sim, tot)})</span>
+        <span><i className="lg" style={{ background: ST.na.c }} />Não alterou: {nao} ({pct(nao, tot)})</span>
+      </div>
+    </section>
+  )
+}
+
 function Desmembramento({ itens, inclNA, ativo, onFiltrar }: { itens: Item[]; inclNA: boolean; ativo: string; onFiltrar: (k: string) => void }) {
   const { tipos } = useRea()
   const nomeDe = (id: string) => tipos.find(t => t.id === id)?.nome ?? ''
@@ -146,6 +168,7 @@ export default function VisaoGeral({ vg, setVg }: { vg: EstadoVG; setVg: React.D
           <h3><Avatar id={sel} /> {nome(sel)}</h3>
         </div>
         {indicadores(dela, ['🏢 Empresa', '👷 Pessoas + PGR', '📊 Total da pessoa'])}
+        <Atividade itens={dela} />
         <Desmembramento itens={dela} inclNA={inclNA} ativo={f.ajuste} onFiltrar={filtrarAjuste} />
         {rs.length === 0 ? <Vazio>Nada no recorte atual</Vazio> : (
           <>
@@ -168,6 +191,7 @@ export default function VisaoGeral({ vg, setVg }: { vg: EstadoVG; setVg: React.D
     corpo = (
       <>
         {indicadores(itens, ['🏢 Docs de empresa', '👷 Pessoas + PGR/PCMSO/LTCAT', '📊 Total'])}
+        <Atividade itens={itens} />
         <Desmembramento itens={itens} inclNA={inclNA} ativo={f.ajuste} onFiltrar={filtrarAjuste} />
         <div className="sech">
           <div className="seg">

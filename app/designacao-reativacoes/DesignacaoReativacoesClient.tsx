@@ -7,7 +7,7 @@ import { useSearchParams } from 'next/navigation'
 import { useUser } from '../components/UserContext'
 import { createClient } from '../lib/supabase'
 import {
-  AREAS, AREA_KEYS, ST, ausenciaEm, dataDeEnvio, ehGestorAdmin, estaAtiva, filaDaFrente, fmtData, norm, pct, ymd,
+  AREAS, AREA_KEYS, ST, ausenciaEm, dataDeEnvio, ehGestorAdmin, estaAtiva, filaDaFrente, fmtData, norm, pct, rotuloAtividade, ymd,
   type AjusteTipo, type Ausencia, type Area, type Empresa, type Frente, type Pertinencia, type Pessoa, type Reativacao,
 } from '../lib/reativacoes'
 import { ReaContext, useRea, Avatar, Barra, Modal, Vazio, ListaPorDia, type Ctx } from './comum'
@@ -23,9 +23,10 @@ type Dados = { reativacoes: Reativacao[]; tipos: AjusteTipo[]; pertinencia: Pert
 type Form = {
   editId: string | null; empQ: string; empId: string | null; data: string
   empresa: string | null; pessoas: string | null; obs: string; count: number
+  alterou: boolean | null
   travadas: Partial<Record<Area, Frente>>
 }
-const novoForm = (): Form => ({ editId: null, empQ: '', empId: null, data: ymd(new Date()), empresa: null, pessoas: null, obs: '', count: 0, travadas: {} })
+const novoForm = (): Form => ({ editId: null, empQ: '', empId: null, data: ymd(new Date()), empresa: null, pessoas: null, obs: '', count: 0, alterou: null, travadas: {} })
 
 /* ---------------- formulário ---------------- */
 function Formulario({ form, setForm, fechar, salvo }: {
@@ -61,13 +62,14 @@ function Formulario({ form, setForm, fechar, salvo }: {
   const falta = [
     !form.empId && 'empresa cadastrada',
     !form.data && 'data',
+    form.alterou === null && 'alterou ou não a atividade',
     ...AREA_KEYS.map(a => !escolha(a) && !form.travadas[a] && `${AREAS[a].curto.toLowerCase()} (responsável ou N/A)`),
   ].filter(Boolean) as string[]
 
   async function salvar(continuar: boolean) {
     if (falta.length) return
     setSalvando(true)
-    const corpo = { empresa_id: form.empId, data_reativacao: form.data, obs: form.obs, empresa: escolha('empresa'), pessoas: escolha('pessoas'), auto: { empresa: form.empresa === null, pessoas: form.pessoas === null } }
+    const corpo = { empresa_id: form.empId, data_reativacao: form.data, obs: form.obs, alterou_atividade: form.alterou, empresa: escolha('empresa'), pessoas: escolha('pessoas'), auto: { empresa: form.empresa === null, pessoas: form.pessoas === null } }
     const { erro, data } = await chamar(form.editId ? `${API}/${form.editId}` : API, form.editId ? 'PATCH' : 'POST', corpo)
     setSalvando(false)
     if (erro) { toast(erro); return }
@@ -116,6 +118,17 @@ function Formulario({ form, setForm, fechar, salvo }: {
           <label className="fl">2. Data da reativação</label>
           <input className="in" type="date" value={form.data} onChange={e => set({ data: e.target.value })} />
         </div>
+        <div style={{ gridColumn: '1/-1' }}>
+          <label className="fl">3. Atividade da empresa *</label>
+          <div className="ativ-op" role="radiogroup" aria-label="Atividade da empresa">
+            {[true, false].map(v => (
+              <label key={String(v)} className="ckl">
+                <input type="radio" name="alterou" checked={form.alterou === v} onChange={() => set({ alterou: v })} />
+                {rotuloAtividade(v)}
+              </label>
+            ))}
+          </div>
+        </div>
         <div className="fr2">
           {AREA_KEYS.map((a, i) => {
             const travada = form.travadas[a]
@@ -124,7 +137,7 @@ function Formulario({ form, setForm, fechar, salvo }: {
             const sel = escolha(a)
             return (
               <div key={a} className="fbox">
-                <h4>{i + 3}. {AREAS[a].ic} {AREAS[a].nome} *<small>Em ordem de fila · já vem marcado o próximo disponível</small></h4>
+                <h4>{i + 4}. {AREAS[a].ic} {AREAS[a].nome} *<small>Em ordem de fila · já vem marcado o próximo disponível</small></h4>
                 {travada ? (
                   <div className="lockd">🔒 Já finalizada por {nome(travada.finalizado_por)} ({ST[travada.status].n.toLowerCase()}). Reabra a frente no card para trocar o responsável.</div>
                 ) : (
@@ -167,7 +180,7 @@ function Formulario({ form, setForm, fechar, salvo }: {
           </div>
         )}
         <div style={{ gridColumn: '1/-1' }}>
-          <label className="fl">5. Observação <small>(opcional — aparece no card para os responsáveis)</small></label>
+          <label className="fl">6. Observação <small>(opcional — aparece no card para os responsáveis)</small></label>
           <textarea className="in" maxLength={2000} value={form.obs} onChange={e => set({ obs: e.target.value })} placeholder="Ex.: reativada para obra de março; contratante pediu prioridade" />
         </div>
       </div>
@@ -175,7 +188,7 @@ function Formulario({ form, setForm, fechar, salvo }: {
         <div className="msg">
           {falta.length ? <>Falta: <b>{falta.join(', ')}</b></> : (
             <>
-              Vai salvar: <b>{emp?.nome}</b> · {fmtData(form.data)} · 🏢 {quem('empresa')} · 👷 {quem('pessoas')}
+              Vai salvar: <b>{emp?.nome}</b> · {fmtData(form.data)} · {rotuloAtividade(!!form.alterou)} · 🏢 {quem('empresa')} · 👷 {quem('pessoas')}
               {escolha('empresa') === 'na' && escolha('pessoas') === 'na' && <b style={{ color: '#B45309' }}> — as duas frentes N/A: já nasce finalizada</b>}
             </>
           )}
@@ -354,7 +367,7 @@ export default function DesignacaoReativacoesClient() {
   const dir = dirEscolhida ?? ((meuPert?.empresa || meuPert?.pessoas) ? 'para' : 'por')
 
   function mudarTab(t: 'vg' | 'cx' | 'cfg') {
-    if (form && !form.editId && (form.empQ || form.empresa || form.pessoas || form.obs)) {
+    if (form && !form.editId && (form.empQ || form.empresa || form.pessoas || form.obs || form.alterou !== null)) {
       setRascunho(form)
       toast('Formulário guardado como rascunho')
     }
@@ -377,7 +390,7 @@ export default function DesignacaoReativacoesClient() {
     const valor = (a: Area) => (r.frentes[a].nao_aplicavel ? 'na' : r.frentes[a].responsavel_id)
     setForm({
       editId: r.id, empId: r.empresa_id, empQ: empresas.find(e => e.id === r.empresa_id)?.nome ?? '', data: r.data_reativacao,
-      empresa: valor('empresa'), pessoas: valor('pessoas'), obs: r.obs ?? '', count: 0, travadas,
+      empresa: valor('empresa'), pessoas: valor('pessoas'), obs: r.obs ?? '', count: 0, alterou: r.alterou_atividade, travadas,
     })
     window.setTimeout(() => document.querySelector('.rea .form')?.scrollIntoView({ behavior: 'smooth' }), 50)
   }

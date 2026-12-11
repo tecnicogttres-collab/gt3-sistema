@@ -5,7 +5,7 @@
 import { createContext, useContext, useEffect, useRef, useState, Fragment } from 'react'
 import { urgenciaDesig } from '../lib/desig-urgencia'
 import {
-  AREAS, AREA_KEYS, ST, chaveStatus, estaAtiva, fmtData, fmtDataHora, norm,
+  AREAS, AREA_KEYS, ST, chaveStatus, estaAtiva, fmtData, fmtDataHora, norm, rotuloAtividade,
   type AjusteTipo, type Area, type Ausencia, type Empresa, type Pertinencia, type Pessoa, type Reativacao,
 } from '../lib/reativacoes'
 
@@ -238,7 +238,7 @@ export function Card({ r }: { r: Reativacao }) {
   return (
     <article ref={ref} className={`card${ativa ? '' : ' done'}${destaque ? ' flash' : ''}`}>
       <div className="ch">
-        <span className="nm">🏢 {e?.nome ?? '(empresa)'}</span>
+        <button type="button" className="nm" title="Clique para copiar" onClick={() => e?.nome && copiar(e.nome)}>🏢 {e?.nome ?? '(empresa)'}</button>
         {e?.contratante && <span className="ct">{e.contratante}</span>}
         <span className="meta">📅 reativada em {fmtData(r.data_reativacao)}</span>
         {urg ? <span className={`urg u${Math.min(urg.dia, 3)}`}>⏱ {urg.label}</span> : <span className="okb">✔ Finalizada</span>}
@@ -265,6 +265,9 @@ export function Card({ r }: { r: Reativacao }) {
       <div className="mail" title="Clique para copiar" onClick={() => e?.email && copiar(e.email)}>
         ✉️ {e?.email || <span className="mut">sem e-mail no cadastro da empresa</span>}
       </div>
+      {r.alterou_atividade !== null && (
+        <div className={r.alterou_atividade ? 'ativ sim' : 'ativ'}>{rotuloAtividade(r.alterou_atividade)}</div>
+      )}
       {r.obs && (
         <div className="obs" title="Clique para copiar" onClick={() => copiar(r.obs as string)}>
           <b>📝 OBSERVAÇÃO DO DESIGNADOR</b>{r.obs}

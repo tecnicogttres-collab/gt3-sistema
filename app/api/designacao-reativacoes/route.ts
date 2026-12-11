@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { ausenciasPorUsuario, contexto, equipesDasFrentes, erro, erroBanco, notificar, registrar, proximoDaFila, validarResponsavel } from '../../lib/reativacoes-server'
 import { getUsuariosDesativados } from '../../lib/usuarios-desativados'
-import { AREA_KEYS, AREAS } from '../../lib/reativacoes'
+import { AREA_KEYS, AREAS, rotuloAtividade } from '../../lib/reativacoes'
 
 type Linha = Record<string, unknown>
 
@@ -14,7 +14,7 @@ export async function GET() {
   let linhas: Linha[] = []
   for (let de = 0; ; de += PAGE) {
     const { data, error } = await admin.from('reativacoes')
-      .select('id, empresa_id, data_reativacao, obs, criado_por, created_at, reativacoes_frentes(id, area, responsavel_id, nao_aplicavel, status, finalizado_em, finalizado_por, obs, reativacoes_frente_ajustes(tipo_id)), reativacoes_historico(por, acao, created_at)')
+      .select('id, empresa_id, data_reativacao, obs, alterou_atividade, criado_por, created_at, reativacoes_frentes(id, area, responsavel_id, nao_aplicavel, status, finalizado_em, finalizado_por, obs, reativacoes_frente_ajustes(tipo_id)), reativacoes_historico(por, acao, created_at)')
       .order('created_at', { ascending: false })
       .range(de, de + PAGE - 1)
     if (error) return erroBanco(error)
@@ -61,6 +61,8 @@ export async function POST(req: NextRequest) {
   const data_reativacao = /^\d{4}-\d{2}-\d{2}$/.test(body.data_reativacao) ? body.data_reativacao : new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
   const obs = String(body.obs ?? '').trim().slice(0, 2000) || null
   if (!body.empresa_id) return erro('Escolha uma empresa cadastrada')
+  const alterou_atividade: unknown = body.alterou_atividade
+  if (typeof alterou_atividade !== 'boolean') return erro('Marque se a empresa alterou ou não a atividade')
 
   // Nome marcado automaticamente: confere se a vez ainda é dele antes de gravar
   for (const area of AREA_KEYS) {
@@ -71,7 +73,7 @@ export async function POST(req: NextRequest) {
 
   const agora = new Date().toISOString()
   const frentes: Linha[] = []
-  const historico = ['Criou a reativação']
+  const historico = ['Criou a reativação', rotuloAtividade(alterou_atividade)]
   const designados: string[] = []
   for (const area of AREA_KEYS) {
     const v = body[area] as string | null
@@ -88,7 +90,7 @@ export async function POST(req: NextRequest) {
   }
 
   const { data: criada, error } = await admin.from('reativacoes')
-    .insert({ empresa_id: body.empresa_id, data_reativacao, obs, criado_por: userId })
+    .insert({ empresa_id: body.empresa_id, data_reativacao, obs, alterou_atividade, criado_por: userId })
     .select('id').single()
   if (error) return erroBanco(error)
 
