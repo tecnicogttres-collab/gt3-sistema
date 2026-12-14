@@ -136,8 +136,13 @@ export default function RevisaoDocsClient() {
   const [modalSelecionados, setModalSelecionados] = useState<Set<string>>(new Set())
   const [modalBusca,       setModalBusca]       = useState('')
   const [modalCustomLabel, setModalCustomLabel] = useState('')
-  const [modalCustomTipo,  setModalCustomTipo]  = useState<CampoTipo>('flag')
+  const [modalCustomTipo,  setModalCustomTipo]  = useState<CampoTipo | null>(null)
   const [modalCamposCustom, setModalCamposCustom] = useState<Campo[]>([])
+
+  // Incluir campo em revisão existente
+  const [novoCampoOpen,  setNovoCampoOpen]  = useState(false)
+  const [novoCampoLabel, setNovoCampoLabel] = useState('')
+  const [novoCampoTipo,  setNovoCampoTipo]  = useState<CampoTipo | null>(null)
 
   // Add row form
   const [inputValores, setInputValores] = useState<Record<string, string | boolean>>({})
@@ -272,7 +277,7 @@ export default function RevisaoDocsClient() {
 
   function resetModal() {
     setModal(false); setModalNome(''); setModalSelecionados(new Set())
-    setModalBusca(''); setModalCustomLabel(''); setModalCustomTipo('flag'); setModalCamposCustom([])
+    setModalBusca(''); setModalCustomLabel(''); setModalCustomTipo(null); setModalCamposCustom([])
   }
 
   const todosCamposModal = useMemo(() => {
@@ -377,7 +382,7 @@ export default function RevisaoDocsClient() {
 
   function addModalCampo() {
     const label = modalCustomLabel.trim()
-    if (!label) return
+    if (!label || !modalCustomTipo) return
     const id = 'custom_' + slugify(label)
     const all = [...CAMPOS_PREDEFINIDOS, ...modalCamposCustom]
     if (all.some(c => c.id === id || c.label.toLowerCase() === label.toLowerCase())) return
@@ -385,7 +390,20 @@ export default function RevisaoDocsClient() {
     setModalCamposCustom(prev => [...prev, novo])
     setModalSelecionados(prev => new Set([...prev, id]))
     setModalCustomLabel('')
-    setModalCustomTipo('flag')
+    setModalCustomTipo(null)
+  }
+
+  function addCampoExistente() {
+    const label = novoCampoLabel.trim()
+    if (!label || !novoCampoTipo || !current) return
+    const id = 'custom_' + slugify(label)
+    if (current.dados.campos.some(c => c.id === id || c.label.toLowerCase() === label.toLowerCase())) {
+      showToast('Já existe um campo com esse nome.'); return
+    }
+    const tipo = novoCampoTipo
+    updateCurrent(r => ({ ...r, dados: { ...r.dados, campos: [...r.dados.campos, { id, label, tipo }] } }))
+    setNovoCampoLabel(''); setNovoCampoTipo(null); setNovoCampoOpen(false)
+    showToast('Campo incluído.')
   }
 
   // ── Finalizar dia / Revisão finalizada ────────────────────────────────────────
@@ -722,19 +740,19 @@ export default function RevisaoDocsClient() {
                   style={{ flex: 1, height: 32, border: `1px dashed ${BORDER}`, borderRadius: 6, padding: '0 10px', fontSize: 12, outline: 'none', fontFamily: 'inherit', background: BG_SURF }} />
                 <div style={{ display: 'flex', background: BG_SEC, borderRadius: 6, border: `1px solid ${BORDER}`, overflow: 'hidden', flexShrink: 0 }}>
                   {(['flag', 'texto'] as const).map(t => (
-                    <button key={t} onClick={() => setModalCustomTipo(t)}
+                    <button key={t} type="button" onClick={() => setModalCustomTipo(t)}
                       style={{ height: 32, padding: '0 11px', fontSize: 11, fontWeight: 600, cursor: 'pointer', border: 'none', transition: 'all .15s', background: modalCustomTipo === t ? (t === 'flag' ? '#92400e' : '#6b21a8') : 'transparent', color: modalCustomTipo === t ? '#fff' : MUTED }}>
                       {t === 'flag' ? 'Flag' : 'Texto'}
                     </button>
                   ))}
                 </div>
-                <button onClick={addModalCampo} disabled={!modalCustomLabel.trim()}
-                  style={{ height: 32, padding: '0 14px', background: 'transparent', border: `1px solid ${PRIMARY}`, borderRadius: 6, color: PRIMARY, fontSize: 12, fontWeight: 600, cursor: modalCustomLabel.trim() ? 'pointer' : 'not-allowed', opacity: modalCustomLabel.trim() ? 1 : 0.5, flexShrink: 0 }}>
+                <button onClick={addModalCampo} disabled={!modalCustomLabel.trim() || !modalCustomTipo}
+                  style={{ height: 32, padding: '0 14px', background: 'transparent', border: `1px solid ${PRIMARY}`, borderRadius: 6, color: PRIMARY, fontSize: 12, fontWeight: 600, cursor: modalCustomLabel.trim() && modalCustomTipo ? 'pointer' : 'not-allowed', opacity: modalCustomLabel.trim() && modalCustomTipo ? 1 : 0.5, flexShrink: 0 }}>
                   + Campo
                 </button>
               </div>
               <div style={{ fontSize: 11, color: MUTED, paddingLeft: 2 }}>
-                {modalCustomTipo === 'flag' ? '☑ Flag — caixa de marcação (pendência)' : '✏ Texto — campo de texto livre'}
+                {modalCustomTipo === null ? '⚠ Escolha o tipo do campo: Flag ou Texto' : modalCustomTipo === 'flag' ? '☑ Flag — caixa de marcação (pendência)' : '✏ Texto — campo de texto livre'}
               </div>
             </div>
 
@@ -804,6 +822,28 @@ export default function RevisaoDocsClient() {
         </div>
       )}
 
+      {novoCampoOpen && !finalizada && (
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14, padding: '10px 12px', background: BG_SEC, border: `1px solid ${BORDER}`, borderRadius: 8 }}>
+          <input autoFocus value={novoCampoLabel} onChange={e => setNovoCampoLabel(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && addCampoExistente()}
+            placeholder="Nome do novo campo..."
+            style={{ width: 240, height: 32, border: `1px solid ${BORDER}`, borderRadius: 6, padding: '0 10px', fontSize: 12, outline: 'none', fontFamily: 'inherit', background: BG_SURF }} />
+          <div style={{ display: 'flex', borderRadius: 6, border: `1px solid ${BORDER}`, overflow: 'hidden' }}>
+            {(['flag', 'texto'] as const).map(t => (
+              <button key={t} type="button" onClick={() => setNovoCampoTipo(t)}
+                style={{ height: 32, padding: '0 11px', fontSize: 11, fontWeight: 600, cursor: 'pointer', border: 'none', background: novoCampoTipo === t ? (t === 'flag' ? '#92400e' : '#6b21a8') : 'transparent', color: novoCampoTipo === t ? '#fff' : MUTED }}>
+                {t === 'flag' ? 'Flag' : 'Texto'}
+              </button>
+            ))}
+          </div>
+          <button onClick={addCampoExistente} disabled={!novoCampoLabel.trim() || !novoCampoTipo}
+            style={{ height: 32, padding: '0 14px', background: PRIMARY, border: 'none', borderRadius: 6, color: '#fff', fontSize: 12, fontWeight: 600, cursor: novoCampoLabel.trim() && novoCampoTipo ? 'pointer' : 'not-allowed', opacity: novoCampoLabel.trim() && novoCampoTipo ? 1 : 0.5 }}>
+            Incluir
+          </button>
+          <span style={{ fontSize: 11, color: MUTED }}>{novoCampoTipo === null ? '⚠ Escolha o tipo: Flag ou Texto' : novoCampoTipo === 'flag' ? '☑ Flag — caixa de marcação' : '✏ Texto — texto livre'}</span>
+        </div>
+      )}
+
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
         <div>
@@ -836,6 +876,10 @@ export default function RevisaoDocsClient() {
               <button onClick={() => setModoCorrecao(v => !v)}
                 style={{ padding: '7px 13px', background: modoCorrecao ? '#16a34a' : '#fff', color: modoCorrecao ? '#fff' : '#16a34a', border: `1.5px solid ${modoCorrecao ? '#16a34a' : '#bbf7d0'}`, borderRadius: 7, fontSize: 13, fontWeight: 600, cursor: 'pointer', transition: 'all .15s' }}>
                 {modoCorrecao ? '✓ Modo Correção' : 'Marcar Correções'}
+              </button>
+              <button onClick={() => setNovoCampoOpen(v => !v)}
+                style={{ padding: '7px 13px', background: novoCampoOpen ? '#e8f0fc' : '#fff', color: PRIMARY, border: `1.5px solid ${BORDER}`, borderRadius: 7, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+                + Campo
               </button>
               <button onClick={clearFlags}
                 style={{ padding: '7px 13px', background: '#fff', color: PRIMARY, border: `1.5px solid ${BORDER}`, borderRadius: 7, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>

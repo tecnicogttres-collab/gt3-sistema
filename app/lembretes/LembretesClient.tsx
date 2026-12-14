@@ -36,6 +36,8 @@ type Lembrete = {
   created_at: string
   visibilidade: Visibilidade
   destinatarios: string[] | null
+  /** Dias de antecedência do aviso no Dashboard: 0 = só no dia; null = padrão antigo (3) */
+  dias_aviso?: number | null
   /** Ocorrências (YYYY-MM-DD) já finalizadas com OK */
   confirmadas: string[]
 }
@@ -96,6 +98,7 @@ const emptyForm = {
   titulo: '', descricao: '', periodo: 'unico' as Period, data_inicio: fmtDateStr(new Date()), hora_inicio: '',
   dia_semana: 1 as number, semana_ordinal: 1 as number,
   visibilidade: 'proprio' as Visibilidade, destinatarios: [] as string[],
+  avisoModo: 'custom' as 'dia' | 'custom', avisoDias: '3',
 }
 
 export default function LembretesClient() {
@@ -368,6 +371,7 @@ export default function LembretesClient() {
             dia_semana: form.periodo === 'mensal_dia_semana' ? form.dia_semana : null,
             semana_ordinal: form.periodo === 'mensal_dia_semana' ? form.semana_ordinal : null,
             visibilidade: form.visibilidade, destinatarios: form.visibilidade === 'selecionados' ? form.destinatarios : null,
+            dias_aviso: diasAvisoDoForm(),
           }),
         })
         if (res.ok) {
@@ -385,6 +389,7 @@ export default function LembretesClient() {
             dia_semana: form.periodo === 'mensal_dia_semana' ? form.dia_semana : null,
             semana_ordinal: form.periodo === 'mensal_dia_semana' ? form.semana_ordinal : null,
             visibilidade: form.visibilidade, destinatarios: form.visibilidade === 'selecionados' ? form.destinatarios : null,
+            dias_aviso: diasAvisoDoForm(),
           }),
         })
         if (res.ok) {
@@ -543,6 +548,17 @@ export default function LembretesClient() {
     void loadUsers()
   }
 
+  /** Máximo de dias de antecedência: de hoje (dia do cadastro/edição) até a data do lembrete. */
+  const maxDiasAviso = (() => {
+    const h = new Date(); h.setHours(0, 0, 0, 0)
+    return Math.max(0, Math.round((parseDate(form.data_inicio).getTime() - h.getTime()) / 86400000))
+  })()
+  function diasAvisoDoForm(): number {
+    if (form.avisoModo === 'dia') return 0
+    const n = Math.floor(Number(form.avisoDias))
+    return Math.min(maxDiasAviso, Number.isFinite(n) && n > 0 ? n : 0)
+  }
+
   function openEdit(r: Lembrete, occ?: string) {
     setEditingId(r.id)
     setEditingOcc(occ ?? null)
@@ -550,6 +566,7 @@ export default function LembretesClient() {
       titulo: r.titulo, descricao: r.descricao ?? '', periodo: r.periodo, data_inicio: r.data_inicio, hora_inicio: r.hora_inicio ?? '',
       dia_semana: r.dia_semana ?? 1, semana_ordinal: r.semana_ordinal ?? 1,
       visibilidade: r.visibilidade ?? 'todos', destinatarios: r.destinatarios ?? [],
+      avisoModo: r.dias_aviso === 0 ? 'dia' : 'custom', avisoDias: String(r.dias_aviso ?? 3),
     })
     setUserSearch('')
     setModalOpen(true)
@@ -1413,6 +1430,25 @@ export default function LembretesClient() {
                   </Field>
                 </div>
               )}
+
+              <Field label="Avisar no Dashboard">
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {([['dia', 'Apenas no dia'], ['custom', 'Personalizado']] as const).map(([m, l]) => (
+                    <button key={m} type="button" onClick={() => setForm(f => ({ ...f, avisoModo: m }))}
+                      style={{ height: 32, padding: '0 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer', borderRadius: 6, border: `1px solid ${form.avisoModo === m ? INK : BORDER}`, background: form.avisoModo === m ? INK : 'transparent', color: form.avisoModo === m ? '#fff' : TEXT_MID }}>
+                      {l}
+                    </button>
+                  ))}
+                  {form.avisoModo === 'custom' && (
+                    <>
+                      <input type="number" min={0} max={maxDiasAviso} value={form.avisoDias}
+                        onChange={e => setForm(f => ({ ...f, avisoDias: e.target.value === '' ? '' : String(Math.min(maxDiasAviso, Math.max(0, Math.floor(Number(e.target.value))))) }))}
+                        style={{ ...inputStyle, width: 80 }} />
+                      <span style={{ fontSize: 12, color: TEXT_MID }}>dia(s) antes (máx. {maxDiasAviso})</span>
+                    </>
+                  )}
+                </div>
+              </Field>
 
               {form.periodo !== 'unico' && (
                 <div style={{ background: SURFACE2, borderRadius: 6, padding: 12, fontSize: 13, color: TEXT_MID }}>

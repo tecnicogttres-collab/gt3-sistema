@@ -30,6 +30,10 @@ export async function PUT(req: NextRequest, { params }: Params) {
   }
   if (body.data_inicio !== undefined) update.data_inicio = body.data_inicio
   if (body.hora_inicio !== undefined) update.hora_inicio = body.hora_inicio ?? null
+  if (body.dias_aviso !== undefined) {
+    const n = body.dias_aviso === null || body.dias_aviso === '' ? null : Math.max(0, Math.floor(Number(body.dias_aviso)) || 0)
+    update.dias_aviso = n
+  }
   if (body.concluido !== undefined) update.concluido = body.concluido
   if (body.visibilidade !== undefined) {
     const vis = ['todos', 'proprio', 'selecionados'].includes(body.visibilidade) ? body.visibilidade : 'todos'
@@ -57,7 +61,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
     .from('lembretes')
     .update(update)
     .eq('id', id)
-    .select('id, titulo, descricao, periodo, data_inicio, hora_inicio, dia_semana, semana_ordinal, concluido, criado_por, created_at, visibilidade, destinatarios')
+    .select('id, titulo, descricao, periodo, data_inicio, hora_inicio, dia_semana, semana_ordinal, concluido, criado_por, created_at, visibilidade, destinatarios, dias_aviso')
     .single()
 
   if (error) return Response.json({ error: error.message }, { status: 500 })

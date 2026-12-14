@@ -11,6 +11,17 @@ async function getCaller() {
 }
 
 
+/** Dias de antecedência do aviso: inteiro entre 0 (só no dia) e o nº de dias de hoje até a data. */
+function normDiasAviso(v: unknown, dataInicio: string): number | null {
+  if (v === null || v === undefined || v === '') return null
+  const n = Math.floor(Number(v))
+  if (!Number.isFinite(n) || n < 0) return 0
+  const now = new Date()
+  const hoje = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const max = Math.max(0, Math.round((new Date(dataInicio + 'T00:00:00').getTime() - hoje) / 86400000))
+  return Math.min(n, max)
+}
+
 export async function GET() {
   const caller = await getCaller()
   if (!caller) return Response.json({ error: 'Não autenticado' }, { status: 401 })
@@ -20,7 +31,7 @@ export async function GET() {
 
   const { data: all, error } = await admin
     .from('lembretes')
-    .select('id, titulo, descricao, periodo, data_inicio, hora_inicio, dia_semana, semana_ordinal, concluido, criado_por, created_at, visibilidade, destinatarios')
+    .select('id, titulo, descricao, periodo, data_inicio, hora_inicio, dia_semana, semana_ordinal, concluido, criado_por, created_at, visibilidade, destinatarios, dias_aviso')
     .order('data_inicio', { ascending: true })
 
   if (error) return Response.json({ error: error.message }, { status: 500 })
@@ -57,7 +68,7 @@ export async function POST(req: NextRequest) {
   if (!caller) return Response.json({ error: 'Não autenticado' }, { status: 401 })
 
   const body = await req.json()
-  const { titulo, descricao, periodo, data_inicio, hora_inicio, dia_semana, semana_ordinal, visibilidade, destinatarios } = body
+  const { titulo, descricao, periodo, data_inicio, hora_inicio, dia_semana, semana_ordinal, visibilidade, destinatarios, dias_aviso } = body
 
   if (!titulo?.trim()) return Response.json({ error: 'Título obrigatório' }, { status: 400 })
   if (!data_inicio) return Response.json({ error: 'Data obrigatória' }, { status: 400 })
@@ -78,9 +89,10 @@ export async function POST(req: NextRequest) {
       concluido: false,
       criado_por: caller.user.id,
       visibilidade: vis,
+      dias_aviso: normDiasAviso(dias_aviso, data_inicio),
       destinatarios: vis === 'selecionados' ? (destinatarios ?? []) : null,
     })
-    .select('id, titulo, descricao, periodo, data_inicio, hora_inicio, dia_semana, semana_ordinal, concluido, criado_por, created_at, visibilidade, destinatarios')
+    .select('id, titulo, descricao, periodo, data_inicio, hora_inicio, dia_semana, semana_ordinal, concluido, criado_por, created_at, visibilidade, destinatarios, dias_aviso')
     .single()
 
   if (error || !data) return Response.json({ error: error?.message ?? 'Erro ao criar' }, { status: 500 })

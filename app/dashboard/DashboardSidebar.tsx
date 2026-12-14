@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '../lib/supabase'
-import { VENCIDOS_EXIBIR_DESDE, isLembreteOverdue, mesReferenciaDe, ocorrenciaVigente, ocorrenciasVencidasAnteriores, type LembreteOcorrencia } from '../lib/lembretes'
+import { VENCIDOS_EXIBIR_DESDE, isLembreteOverdue, mesReferenciaDe, ocorrenciaVigente, ocorrenciasVencidasAnteriores, findMonthOccurrences, type LembreteOcorrencia } from '../lib/lembretes'
 import { urgenciaDesig } from '../lib/desig-urgencia'
 import { useUser } from '../components/UserContext'
 import { criarCalendarioFeriados, hojeBrasil, type DiaSemExpediente } from '../lib/feriados'
@@ -54,7 +54,7 @@ type LembreteItem = {
   adiadoDesde: string | null
 }
 
-type LembreteRaw = LembreteOcorrencia & { id: string; titulo: string; concluido: boolean; confirmadas: string[] }
+type LembreteRaw = LembreteOcorrencia & { id: string; titulo: string; concluido: boolean; confirmadas: string[]; dias_aviso?: number | null }
 type Adiamento = { mostrar: string; adiado: boolean; original: string | null }
 
 type TeamLembreteItem = {
@@ -179,6 +179,7 @@ export default function DashboardSidebar({ role }: { role?: string }) {
   const [bdayItems, setBdayItems] = useState<BdayItem[]>([])
   const [lembretesRaw, setLembretesRaw] = useState<LembreteRaw[]>([])
   const [teamLembretes, setTeamLembretes] = useState<TeamLembreteItem[]>([])
+  const [lembretes60, setLembretes60] = useState(false)
   const [abaLembretes, setAbaLembretes] = useState<'meus' | 'equipe'>('meus')
   // Data (YYYY-MM-DD) a partir da qual cada lembrete volta a aparecer aqui —
   // preenchido ao "Descartar" ou "Adiar" (não afeta a confirmação nem /lembretes).
@@ -421,7 +422,7 @@ export default function DashboardSidebar({ role }: { role?: string }) {
       if (vencido && vigente.data < VENCIDOS_EXIBIR_DESDE) continue
       if (!vencido && adi && !adi.adiado && adi.mostrar > todayStrLembretes) continue
       const diff = diasEntre(todayStrLembretes, vigente.data)
-      if (diff > 3) continue
+      if (diff > (r.dias_aviso ?? 3)) continue
       const item: LembreteItem = {
         key: `${r.id}|${vigente.serie}`,
         atual: true,
@@ -440,6 +441,32 @@ export default function DashboardSidebar({ role }: { role?: string }) {
       visibleLembreteItems: proximos.sort((a, b) => a.daysLeft - b.daysLeft),
     }
   }, [lembretesRaw, adiamentos, todayStrLembretes])
+
+  // Visão expandida: tudo o que ocorre nos próximos 60 dias e ainda não está na lista acima.
+  const proximos60 = useMemo(() => {
+    const out: { key: string; id: string; titulo: string; data: string; daysLeft: number }[] = []
+    const agora = new Date()
+    for (const r of lembretesRaw) {
+      const adi = adiamentos[r.id]
+      const confirmadas = new Set(r.confirmadas)
+      const vigente = ocorrenciaVigente(r, confirmadas, agora, adi?.adiado ? adi.mostrar : null)
+      const datas = new Set<string>()
+      if (vigente) datas.add(vigente.data)
+      if (r.periodo !== 'diario') {
+        for (let i = 0; i <= 2; i++) {
+          const m = new Date(agora.getFullYear(), agora.getMonth() + i, 1)
+          for (const d of findMonthOccurrences(r, m.getFullYear(), m.getMonth(), vigente)) datas.add(d)
+        }
+      }
+      for (const d of datas) {
+        const diff = diasEntre(todayStrLembretes, d)
+        if (diff < 0 || diff > 60 || confirmadas.has(d)) continue
+        if (visibleLembreteItems.some(v => v.id === r.id && v.dataOcorrencia === d)) continue
+        out.push({ key: `${r.id}|${d}`, id: r.id, titulo: r.titulo, data: d, daysLeft: diff })
+      }
+    }
+    return out.sort((a, b) => a.daysLeft - b.daysLeft || a.titulo.localeCompare(b.titulo))
+  }, [lembretesRaw, adiamentos, visibleLembreteItems, todayStrLembretes])
 
   // adiado=true também move o lembrete no calendário do módulo; "Descartar" só some do Dashboard.
   async function persistAdiamento(lembreteId: string, mostrarAPartirDe: string, adiado: boolean, dataOriginal: string | null) {
@@ -1005,7 +1032,7 @@ export default function DashboardSidebar({ role }: { role?: string }) {
         )}
 
         {/* ── Block 4: Lembretes próximos (conditional) ────────────────── */}
-        {(visibleLembreteItems.length > 0 || (isManager && teamLembretes.length > 0)) && (
+        {(visibleLembreteItems.length > 0 || proximos60.length > 0 || (isManager && teamLembretes.length > 0)) && (
           <div style={{
             background: '#FFF8F0',
             borderRadius: 8,
@@ -1054,7 +1081,28 @@ export default function DashboardSidebar({ role }: { role?: string }) {
               visibleLembreteItems.length === 0 ? (
                 <div style={{ fontSize: 12.5, color: '#9CA3AF', fontStyle: 'italic' }}>Nenhum lembrete seu para os próximos dias.</div>
               ) : visibleLembreteItems.map((item, i) => renderLembreteRow(item, i, visibleLembreteItems))
-            ) : (
+            ) : null}
+            {(!isManager || abaLembretes === 'meus') && proximos60.length > 0 && (
+              <div style={{ marginTop: 8 }}>
+                <button onClick={() => setLembretes60(v => !v)}
+                  style={{ border: 'none', background: 'none', color: '#B85C1A', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}>
+                  {lembretes60 ? '▾ Ocultar próximos 60 dias' : `▸ Ver próximos 60 dias (${proximos60.length})`}
+                </button>
+                {lembretes60 && (
+                  <div style={{ marginTop: 6, maxHeight: 260, overflowY: 'auto' }}>
+                    {proximos60.map((it, i) => (
+                      <button key={it.key} onClick={() => router.push(`/lembretes?highlight=${it.id}`)}
+                        style={{ display: 'flex', width: '100%', gap: 8, alignItems: 'baseline', textAlign: 'left', background: 'none', border: 'none', borderBottom: i < proximos60.length - 1 ? '1px solid #FDDFC4' : 'none', padding: '5px 0', cursor: 'pointer', fontFamily: 'inherit' }}>
+                        <span style={{ flex: 'none', width: 44, fontSize: 11, fontWeight: 700, color: '#B85C1A' }}>{it.data.slice(8)}/{it.data.slice(5, 7)}</span>
+                        <span style={{ flex: 1, minWidth: 0, fontSize: 12.5, color: '#1E293B', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.titulo}</span>
+                        <span style={{ flex: 'none', fontSize: 10.5, color: '#6B7280' }}>{it.daysLeft === 0 ? 'Hoje' : it.daysLeft === 1 ? 'Amanhã' : `em ${it.daysLeft} dias`}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {(!isManager || abaLembretes === 'meus') ? null : (
               teamLembretes.length === 0 ? (
                 <div style={{ fontSize: 12.5, color: '#9CA3AF', fontStyle: 'italic' }}>Nenhum lembrete de outros colaboradores hoje.</div>
               ) : teamLembretes.map((item, i) => (
