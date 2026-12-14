@@ -247,7 +247,7 @@ function MinhaCaixa({ dir, setDir, view, setView, designando }: {
             <b className="mut" style={{ fontSize: 13 }}>DESFECHO DO HISTÓRICO</b><span className="sp1" />
             <span className="mut" style={{ fontSize: 13 }}>{fin.length} frente(s) finalizada(s)</span>
           </div>
-          <div style={{ margin: '10px 0 8px' }}><Barra total={fin.length} partes={[[feito, ST.feito.c], [nada, ST.nada.c], [na, ST.na.c]]} /></div>
+          <div style={{ margin: '10px 0 8px' }}><Barra total={fin.length} partes={[[nada, ST.nada.c], [na, ST.na.c], [feito, ST.feito.c]]} /></div>
           <div className="kl">
             <span><i className="lg" style={{ background: ST.feito.c }} />Fez ajustes: {feito} ({pct(feito, fin.length)})</span>
             <span><i className="lg" style={{ background: ST.nada.c }} />Nada a ser feito: {nada} ({pct(nada, fin.length)})</span>

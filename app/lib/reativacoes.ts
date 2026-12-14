@@ -80,12 +80,14 @@ export const pct = (a: number, b: number) => (b ? (a / b * 100).toFixed(1).repla
 
 export type Contagem = { tot: number; pendente: number; feito: number; nada: number; na: number; fin: number }
 
-/** N/A entra como "nada" (no total e no denominador) quando inclNA; senão sai do cálculo. */
+/** Só frentes finalizadas entram em `tot`/`fin`: as aguardando revisão ficam só em `pendente` (informativo).
+ *  N/A entra como "nada" (no total e no denominador) quando inclNA; senão sai do cálculo. */
 export function contar(frentes: Frente[], inclNA: boolean): Contagem {
   const t: Contagem = { tot: 0, pendente: 0, feito: 0, nada: 0, na: 0, fin: 0 }
   for (const f of frentes) {
     if (f.nao_aplicavel) { t.na++; if (inclNA) { t.nada++; t.tot++ } continue }
-    t.tot++; t[f.status]++
+    t[f.status]++
+    if (f.status !== 'pendente') t.tot++
   }
   t.fin = t.feito + t.nada
   return t

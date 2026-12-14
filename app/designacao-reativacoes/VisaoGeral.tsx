@@ -18,16 +18,23 @@ type Item = { r: Reativacao; f: Frente }
 function Indicador({ titulo, itens, inclNA, total }: { titulo: string; itens: Item[]; inclNA: boolean; total?: boolean }) {
   const t = contar(itens.map(i => i.f), inclNA)
   const nadaPuro = inclNA ? t.nada - t.na : t.nada
+  // O número grande destaca a categoria que predomina; a outra vira o número menor.
+  const cats = [
+    { n: t.feito, label: 'fez ajustes', c: ST.feito.c },
+    { n: nadaPuro, label: 'nada a ser feito', c: ST.nada.c },
+    ...(inclNA ? [{ n: t.na, label: 'não aplicável', c: ST.na.c }] : []),
+  ].sort((a, b) => b.n - a.n)
+  const [maior, segunda] = cats
   return (
     <div className={`kp${total ? ' tot' : ''}`}>
-      <div className="kh">{titulo}<small>{t.tot} frente(s)</small></div>
+      <div className="kh">{titulo}<small>{t.tot} finalizada(s)</small></div>
       <div className="kbig">
-        <div><b>{pct(t.feito, t.fin)}</b><span>com ação (fez ajustes ÷ finalizadas)</span></div>
-        <div className="c2"><b>{pct(t.fin, t.tot)}</b><span>concluído</span></div>
+        <div><b style={{ color: maior.c }}>{pct(maior.n, t.tot)}</b><span>{maior.label} ({maior.n} de {t.tot} finalizadas)</span></div>
+        {segunda && segunda.n > 0 && <div className="c2"><b style={{ color: segunda.c }}>{pct(segunda.n, t.tot)}</b><span>{segunda.label}</span></div>}
       </div>
-      <Barra total={t.tot} partes={[[t.feito, ST.feito.c], [nadaPuro, ST.nada.c], [inclNA ? t.na : 0, ST.na.c], [t.pendente, ST.pendente.c]]} />
+      <Barra total={t.tot} partes={[[nadaPuro, ST.nada.c], [inclNA ? t.na : 0, ST.na.c], [t.feito, ST.feito.c]]} />
       <div className="kl">
-        <span>⏳ {t.pendente} aguardando</span><span>✔ {t.feito} fez ajustes</span>
+        <span>✔ {t.feito} fez ajustes</span>
         <span>∅ {t.nada} nada feito{t.na > 0 && <span className="mut"> ({t.na} N/A{inclNA ? '' : ' fora do cálculo'})</span>}</span>
       </div>
     </div>
@@ -215,18 +222,17 @@ export default function VisaoGeral({ vg, setVg }: { vg: EstadoVG; setVg: React.D
                 const t = contar(dela.map(i => i.f), inclNA)
                 const areas = [pert(u.id)?.empresa && '🏢 Empresa', pert(u.id)?.pessoas && '👷 Pessoas + PGR'].filter(Boolean).join(' · ')
                 return (
-                  <button key={u.id} className={`cc${t.tot ? '' : ' zero'}`} onClick={() => setVg(v => ({ ...v, sel: u.id }))}>
+                  <button key={u.id} className={`cc${dela.length ? '' : ' zero'}`} onClick={() => setVg(v => ({ ...v, sel: u.id }))}>
                     <div className="n"><Avatar id={u.id} /><div>{u.nome}<small>{areas || u.papel}</small></div><span className="ar">→</span></div>
                     <div className="ln">
                       <span>🏢 {dela.filter(i => i.f.area === 'empresa').length}</span>
                       <span>👷 {dela.filter(i => i.f.area === 'pessoas').length}</span>
-                      <span style={{ color: ST.pendente.c }}>⏳ {t.pendente}</span>
                       <span style={{ color: ST.feito.c }}>✔ {t.feito}</span>
                       <span style={{ color: ST.nada.c }}>∅ {t.nada}</span>
                     </div>
-                    <Barra total={t.tot} partes={[[t.feito, ST.feito.c], [t.nada, ST.nada.c], [t.pendente, ST.pendente.c]]} />
+                    <Barra total={t.tot} partes={[[t.nada, ST.nada.c], [t.feito, ST.feito.c]]} />
                     <div className="pc">
-                      <span>com ação <b>{pct(t.feito, t.fin)}</b></span><span>concluído <b>{pct(t.fin, t.tot)}</b></span><span><b>{t.tot}</b> total</span>
+                      <span>com ação <b>{pct(t.feito, t.fin)}</b></span><span><b>{t.tot}</b> finalizada(s)</span>
                     </div>
                   </button>
                 )

@@ -50,7 +50,11 @@ export function Avatar({ id }: { id: string | null }) {
 export function Barra({ partes, total }: { partes: [number, string][]; total: number }) {
   return (
     <div className="bar">
-      {partes.map(([n, c], i) => n && total ? <i key={i} style={{ width: `${(n / total) * 100}%`, background: c }} title={String(n)} /> : null)}
+      {partes.map(([n, c], i) => {
+        if (!n || !total) return null
+        const p = (n / total) * 100
+        return <i key={i} style={{ width: `${p}%`, background: c }} title={`${n} (${p.toFixed(1).replace('.', ',')}%)`}>{p >= 12 ? `${Math.round(p)}%` : ''}</i>
+      })}
     </div>
   )
 }
