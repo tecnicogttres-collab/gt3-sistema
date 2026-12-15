@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { createAdminClient } from '../../../../lib/supabase-admin'
 import { requireGestorAdmin } from '../../../../lib/api-helpers'
+import { validarEmailsEmpresa } from '../../../../lib/empresa-email'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -16,7 +17,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     patch.nome = body.nome.trim()
   }
   if (typeof body.contratante === 'string') patch.contratante = body.contratante.trim()
-  if (typeof body.email === 'string') patch.email = body.email.trim()
+  if (typeof body.email === 'string') {
+    const erroEmail = validarEmailsEmpresa(body.email)
+    if (erroEmail) return Response.json({ error: erroEmail }, { status: 400 })
+    patch.email = body.email.trim()
+  }
 
   const admin = createAdminClient()
   const { data, error } = await admin

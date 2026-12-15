@@ -8,6 +8,11 @@ import type { Role } from './lib/modules'
 import DashboardSidebar from './dashboard/DashboardSidebar'
 import DashboardModuleGrid from './components/DashboardModuleGrid'
 import { LateralTema } from './components/tema/DecoracoesTema'
+import NoticiasCorredor from './dashboard/NoticiasCorredor'
+
+// Árvore de Natal / taças / bolo na lateral: desligado para dar lugar às notícias do dia.
+// Mude para true no Natal do ano que vem (o componente continua intacto).
+const MOSTRAR_TEMA_LATERAL = false
 import { useEhMeuAniversario } from './components/useEhMeuAniversario'
 
 function greeting(profile: ReturnType<typeof useUser>['profile']): string {
@@ -104,9 +109,11 @@ export default function DashboardPage() {
   )
 
   return (
-    <div style={{ position: 'relative', display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-start', paddingLeft: 216 }}>
-      {/* Natal: árvore · Ano Novo: taças — na faixa livre à esquerda */}
-      <LateralTema />
+    <div className="dash-layout" style={{ position: 'relative', display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-start', paddingLeft: MOSTRAR_TEMA_LATERAL ? 216 : undefined }}>
+      {/* Corredor esquerdo: notícias do dia (some sozinho se não houver dados) */}
+      <NoticiasCorredor />
+      {/* Natal: árvore · Ano Novo: taças — atrás de flag */}
+      {MOSTRAR_TEMA_LATERAL && <LateralTema />}
       {/* Main content — quebra os painéis laterais para baixo quando não houver largura */}
       <div style={{ flex: '1000 1 560px', minWidth: 0, maxWidth: 960 }}>
         {avisoFerias && (

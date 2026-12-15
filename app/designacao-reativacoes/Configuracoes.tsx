@@ -23,6 +23,7 @@ export function ModalEmpresa({ empresa, nomeInicial, onSalva }: { empresa?: Empr
       const emails = email.split(/[;,]/).map(s => s.trim()).filter(Boolean)
       if (n.length < 2) return 'Informe o nome (mín. 2 letras).'
       if (empresas.some(e => e.id !== empresa?.id && norm(e.nome) === norm(n))) return 'Já existe uma empresa com esse nome.'
+      if (!emails.length) return 'Informe o e-mail da empresa (obrigatório).'
       const ruim = emails.find(x => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x))
       if (ruim) return `E-mail inválido: ${ruim}`
       const { erro, data } = await chamar(empresa ? `${API_EMPRESAS}/${empresa.id}` : API_EMPRESAS, empresa ? 'PATCH' : 'POST',
@@ -37,7 +38,7 @@ export function ModalEmpresa({ empresa, nomeInicial, onSalva }: { empresa?: Empr
       <label>Contratante</label>
       <input className="in" list="reaContratantes" value={contratante} onChange={e => setContratante(e.target.value)} />
       <datalist id="reaContratantes">{contratantes.map(c => <option key={c} value={c} />)}</datalist>
-      <label>E-mails <small className="mut">(separe por ;)</small></label>
+      <label>E-mails * <small className="mut">(obrigatório · separe por ;)</small></label>
       <input className="in" value={email} onChange={e => setEmail(e.target.value)} placeholder="contato@empresa.com.br; rh@empresa.com.br" />
     </Modal>
   )

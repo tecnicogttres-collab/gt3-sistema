@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server'
 import { createAdminClient } from '../../../lib/supabase-admin'
 import { getCaller } from '../../../lib/api-helpers'
+import { validarEmailsEmpresa } from '../../../lib/empresa-email'
+
 
 export async function GET() {
   const caller = await getCaller()
@@ -34,6 +36,8 @@ export async function POST(req: NextRequest) {
 
   const { nome, contratante, email } = await req.json()
   if (!nome?.trim()) return Response.json({ error: 'Nome obrigatório' }, { status: 400 })
+  const erroEmail = validarEmailsEmpresa(email)
+  if (erroEmail) return Response.json({ error: erroEmail }, { status: 400 })
 
   const admin = createAdminClient()
   const { data, error } = await admin

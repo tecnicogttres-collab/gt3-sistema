@@ -22,6 +22,7 @@ type EmailConfig = {
 
 import { urgenciaDesig } from '../lib/desig-urgencia'
 import { baixarEml as emlBaixar, abrirNoOutlook } from '../lib/email-envio'
+import { validarEmailsEmpresa } from '../lib/empresa-email'
 import { GRADIENTE_AZUL, SOMBRA_AZUL_SUAVE } from '../lib/ui-destaque'
 
 type Tratativa = 'aguardando' | 'ciente' | 'andamento' | 'resolvido' | 'excluido' | 'sem_definicao'
@@ -1273,6 +1274,8 @@ export default function DesignacaoReprovadosClient() {
   }
   async function salvarCadRapido() {
     if (!cadRapido || !cadRapido.nome.trim()) { showToast('Informe a empresa.'); return }
+    const erroEmail = validarEmailsEmpresa(cadRapido.email)
+    if (erroEmail) { showToast(erroEmail); return }
     setCadRapidoSaving(true)
     const res = await fetch('/api/designacao-reprovados/empresas', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -1291,6 +1294,8 @@ export default function DesignacaoReprovadosClient() {
   // ── Config: empresas ──
   async function addEmpresa() {
     if (!novaEmpresaNome.trim()) { showToast('Informe a empresa.'); return }
+    const erroEmail = validarEmailsEmpresa(novaEmpresaEmail)
+    if (erroEmail) { showToast(erroEmail); return }
     const res = await fetch('/api/designacao-reprovados/empresas', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ nome: novaEmpresaNome, contratante: novaEmpresaContratante, email: novaEmpresaEmail }),
@@ -1314,6 +1319,8 @@ export default function DesignacaoReprovadosClient() {
   function cancelarEdicaoEmpresa() { setEditEmpresaId('') }
   async function salvarEdicaoEmpresa() {
     if (!editNome.trim()) { showToast('Informe a empresa.'); return }
+    const erroEmail = validarEmailsEmpresa(editEmail)
+    if (erroEmail) { showToast(erroEmail); return }
     const res = await fetch(`/api/designacao-reprovados/empresas/${editEmpresaId}`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ nome: editNome, contratante: editContratante, email: editEmail }),
@@ -2570,7 +2577,7 @@ export default function DesignacaoReprovadosClient() {
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <input value={novaEmpresaNome} onChange={e => setNovaEmpresaNome(e.target.value)} placeholder="Razão social / fantasia" style={inputStyle({ flex: 2, minWidth: 180 })} />
                 <input value={novaEmpresaContratante} onChange={e => setNovaEmpresaContratante(e.target.value)} placeholder="Contratante" style={inputStyle({ flex: 1, minWidth: 130 })} />
-                <input value={novaEmpresaEmail} onChange={e => setNovaEmpresaEmail(e.target.value)} placeholder="e-mail1@x.com;e-mail2@x.com" style={inputStyle({ flex: 2, minWidth: 180 })} />
+                <input value={novaEmpresaEmail} onChange={e => setNovaEmpresaEmail(e.target.value)} placeholder="E-mail * (e-mail1@x.com;e-mail2@x.com)" style={inputStyle({ flex: 2, minWidth: 180 })} />
                 <button onClick={addEmpresa} style={sm(btnAccent)}>＋ Add</button>
               </div>
             </ConfigPanel>
@@ -2710,11 +2717,11 @@ export default function DesignacaoReprovadosClient() {
           <div className="gt3-drop-in" style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 480, boxShadow: '0 20px 60px rgba(0,0,0,.2)', padding: 24 }}>
             <div style={{ fontSize: 16, fontWeight: 700, color: TEXT, marginBottom: 6 }}>⚠️ Empresa não cadastrada</div>
             <div style={{ fontSize: 13, color: MUTED, marginBottom: 16 }}>
-              &quot;{cadRapido.nome}&quot; não existe no cadastro. Cadastre agora para o e-mail já ir na designação.
+              &quot;{cadRapido.nome}&quot; não existe no cadastro. Cadastre agora para o e-mail já ir na designação (o e-mail da empresa é obrigatório).
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <input value={cadRapido.nome} onChange={e => setCadRapido({ ...cadRapido, nome: e.target.value })} placeholder="Razão social / fantasia" style={inputStyle({ width: '100%' })} />
-              <input value={cadRapido.email} onChange={e => setCadRapido({ ...cadRapido, email: e.target.value })} placeholder="e-mail1@x.com;e-mail2@x.com" style={inputStyle({ width: '100%' })} />
+              <input value={cadRapido.email} onChange={e => setCadRapido({ ...cadRapido, email: e.target.value })} placeholder="E-mail da empresa * (e-mail1@x.com;e-mail2@x.com)" style={inputStyle({ width: "100%" })} />
             </div>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18 }}>
               <button onClick={() => setCadRapido(null)} style={btnGhost}>Continuar sem cadastrar</button>

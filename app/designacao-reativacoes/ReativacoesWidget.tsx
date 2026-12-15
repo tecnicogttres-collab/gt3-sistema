@@ -38,9 +38,9 @@ export default function ReativacoesWidget() {
   if (!itens.length) return null
   return (
     <div style={{ minWidth: 0, background: '#E6FAF7', border: '1px solid #99E6DA', borderTop: '4px solid #14B8A6', borderRadius: 8, padding: '12px 14px', boxShadow: '0 1px 3px rgba(13,148,136,0.15)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
         <div style={{ fontSize: 13, fontWeight: 700, color: '#0F766E' }}>🔄 Designação de Reativações</div>
-        <span style={{ background: '#0D9488', color: '#fff', borderRadius: 9, padding: '0 7px', fontSize: 11 }}>{itens.length}</span>
+        <span style={{ flex: 'none', alignSelf: 'flex-start', minWidth: 18, textAlign: 'center', background: '#0D9488', color: '#fff', borderRadius: 9, padding: '0 6px', fontSize: 11, lineHeight: '18px' }}>{itens.length}</span>
       </div>
       {itens.map(i => {
         const urg = urgenciaDesig(i.data)

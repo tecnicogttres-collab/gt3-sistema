@@ -338,16 +338,61 @@ textarea:focus {
 
 /* Dashboard: área das designações pendentes (reativações e reprovados) */
 .dash-desig {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  /* coluna única estreita (metade da largura anterior): reativações em cima, reprovados embaixo */
+  display: flex;
+  flex-direction: column;
   gap: 16px;
-  align-items: start;
-  flex: 1 1 300px;
+  align-items: stretch;
+  flex: 0 1 230px;
   min-width: 0;
-  max-width: 640px;
+  max-width: 230px;
   position: sticky;
   top: 0;
   max-height: calc(100vh - 120px);
   overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+/* Dashboard: corredor esquerdo de notícias — altura total, rolagem interna */
+/* corredor = primeiro item da linha: ocupa a sobra de largura (até 520px) e empurra tudo para a direita */
+/* Gaveta de notícias: fechada = tira estreita; aberta (mouse parado em cima) = painel, e o resto do dashboard reacomoda */
+.dash-noticias-col {
+  flex: none; width: 76px; position: sticky; top: 0; align-self: flex-start;
+  overflow: hidden; border-radius: 8px; background: #F4F6FA;
+  transition: width .18s cubic-bezier(.2,.8,.2,1);
+}
+.dash-noticias-col.aberto { width: 360px; }
+.dash-noticias-tira {
+  position: absolute; inset: 0; width: 76px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 10px 0; border: none; background: transparent; cursor: pointer; font-family: inherit;
+  opacity: 1; transition: opacity .15s ease;
+}
+.dash-noticias-vert { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11px; font-weight: 700; color: #6B7A99; letter-spacing: .06em; margin-top: 4px; }
+.dash-noticias-col.aberto .dash-noticias-tira { opacity: 0; pointer-events: none; }
+.dash-noticias {
+  width: 360px; max-height: calc(100vh - 250px); overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px; padding: 10px;
+  opacity: 0; transition: opacity .18s ease;
+}
+.dash-noticias-col.aberto .dash-noticias { opacity: 1; transition-delay: .04s; }
+.dash-noticias-col:not(.aberto) .dash-noticias { pointer-events: none; height: 420px; overflow: hidden; }
+@media (max-width: 1100px) {
+  /* telas estreitas: sempre aberta, embaixo dos cards */
+  .dash-noticias-col, .dash-noticias-col.aberto { position: static; flex: 1 1 100%; width: auto; order: 99; }
+  .dash-noticias-tira { display: none; }
+  .dash-noticias { width: auto; opacity: 1; max-height: none; height: auto !important; overflow: visible !important; pointer-events: auto !important; }
 }
 .dash-desig:empty { display: none; }
+
+/* Notícias novas: o jornal "chega" girando e fica balançando de leve até a pessoa abrir */
+@keyframes gt3JornalChega {
+  0%   { transform: translateY(-14px) rotate(-540deg) scale(.2); opacity: 0; }
+  60%  { transform: translateY(2px) rotate(20deg) scale(1.25); opacity: 1; }
+  80%  { transform: rotate(-8deg) scale(.95); }
+  100% { transform: rotate(0) scale(1); opacity: 1; }
+}
+@keyframes gt3JornalBalanca { 0%, 70%, 100% { transform: rotate(0); } 78% { transform: rotate(-12deg); } 86% { transform: rotate(10deg); } 94% { transform: rotate(-6deg); } }
+@keyframes gt3SeloPulsa { 0%, 100% { box-shadow: 0 0 0 0 rgba(209,174,110,.7); } 50% { box-shadow: 0 0 0 5px rgba(209,174,110,0); } }
+.dash-jornal-novo { display: inline-block; animation: gt3JornalChega .9s cubic-bezier(.2,.9,.3,1.2) both, gt3JornalBalanca 3.2s 1.2s ease-in-out infinite; transform-origin: 50% 70%; }
+.dash-jornal-selo { position: absolute; top: -7px; right: -22px; background: #D1AE6E; color: #1E253D; border-radius: 99px; padding: 0 5px; font-size: 8px; font-weight: 800; letter-spacing: .04em; animation: gt3SeloPulsa 1.6s ease-in-out infinite; }
+.dash-noticias-ponto { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid #fff; }

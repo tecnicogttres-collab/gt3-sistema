@@ -1179,7 +1179,7 @@ export default function DashboardSidebar({ role }: { role?: string }) {
               <div style={{ fontSize: 13, fontWeight: 700, color: '#2A4F96' }}>
                 📋 Designação de Reprovados
               </div>
-              <span key={desigPendentes.length} className="gt3-pop-in" style={{ background: '#2A4F96', color: '#fff', borderRadius: 9, padding: '0 7px', fontSize: 11 }}>{desigPendentes.length}</span>
+              <span key={desigPendentes.length} className="gt3-pop-in" style={{ flex: 'none', alignSelf: 'flex-start', minWidth: 18, textAlign: 'center', background: '#2A4F96', color: '#fff', borderRadius: 9, padding: '0 6px', fontSize: 11, lineHeight: '18px' }}>{desigPendentes.length}</span>
             </div>
             {(() => {
               const ordenados = [...desigPendentes].sort((a, b) =>
@@ -1207,9 +1207,9 @@ export default function DashboardSidebar({ role }: { role?: string }) {
                       marginTop: i === 0 ? 0 : 6, padding: '7px 9px',
                       background: urg.bg, border: `1px solid ${urg.border}`, borderLeft: `4px solid ${urg.fg}`, borderRadius: 6,
                     }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between', flexWrap: 'wrap' }}>
                       <Link href="/designacao-reprovados?caixa=1" style={{ textDecoration: 'none', minWidth: 0, flex: 1 }}>
-                        <span style={{ fontWeight: 600, color: urg.fg, display: 'block', overflow: aberto ? 'visible' : 'hidden', textOverflow: 'ellipsis', whiteSpace: aberto ? 'normal' : 'nowrap', fontSize: 13 }}>
+                        <span style={{ fontWeight: 600, color: urg.fg, display: 'block', overflowWrap: 'anywhere', whiteSpace: 'normal', fontSize: 13 }}>
                           {g.empresa}
                         </span>
                         <span style={{ color: '#6B7280', fontSize: 11 }}>

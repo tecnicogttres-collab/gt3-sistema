@@ -94,7 +94,7 @@ async function fetchOrCreateTodayQuote(): Promise<Quote | null> {
 const WEEKEND_BANNER = (
   <div className="gt3-frase" style={{
     background: '#1E3A6E',
-    padding: '7px 32px',
+    padding: '4px 32px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -126,7 +126,7 @@ export default function QuoteBanner() {
   return (
     <div className="gt3-frase" style={{
       background: '#1E3A6E',
-      padding: '8px 32px',
+      padding: '4px 32px',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
