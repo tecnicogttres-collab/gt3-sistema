@@ -1208,7 +1208,7 @@ export default function DashboardSidebar({ role }: { role?: string }) {
                       background: urg.bg, border: `1px solid ${urg.border}`, borderLeft: `4px solid ${urg.fg}`, borderRadius: 6,
                     }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between', flexWrap: 'wrap' }}>
-                      <Link href="/designacao-reprovados?caixa=1" style={{ textDecoration: 'none', minWidth: 0, flex: 1 }}>
+                      <Link href="/designacao-reprovados?caixa=1" style={{ textDecoration: 'none', minWidth: 0, flex: '1 1 100%' }}>
                         <span style={{ fontWeight: 600, color: urg.fg, display: 'block', overflowWrap: 'anywhere', whiteSpace: 'normal', fontSize: 13 }}>
                           {g.empresa}
                         </span>
@@ -1223,7 +1223,7 @@ export default function DashboardSidebar({ role }: { role?: string }) {
                         onClick={() => void darCienciaGrupoDesig(g.itens.map(x => x.id))}
                         title="Ciente e e-mail enviado — a empresa sai do dashboard"
                         style={{
-                          flexShrink: 0, fontSize: 11, fontWeight: 600, color: '#2A4F96', background: '#fff',
+                          flexShrink: 0, maxWidth: '100%', textAlign: 'left', fontSize: 11, fontWeight: 600, color: '#2A4F96', background: '#fff',
                           border: '1px solid #C7D2E8', borderRadius: 6, padding: '4px 9px', cursor: 'pointer',
                         }}
                       >

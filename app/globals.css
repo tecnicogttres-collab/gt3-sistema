@@ -350,7 +350,9 @@ textarea:focus {
   top: 0;
   max-height: calc(100vh - 120px);
   overflow-y: auto;
-  overflow-wrap: anywhere;
+  /* break-word (e não anywhere): não zera a largura mínima dos itens, então linhas flex quebram em vez de
+     espremer o texto letra por letra. O nome da empresa usa anywhere só no próprio span. */
+  overflow-wrap: break-word;
 }
 
 /* Barra de notícias do dia (ao lado da saudação): item destacado "dá zoom" */
