@@ -94,3 +94,26 @@
 .gt3a-acao { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; background: var(--azul); color: #fff; text-decoration: none; border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 600; min-height: 36px; }
 .gt3a-acao:hover { filter: brightness(1.08); }
 .gt3a-acao:focus-visible { outline: 2px solid var(--ouro); outline-offset: 2px; }
+
+/* Botão arrastável: ao mexer, aparecem mãozinhas balançando, como se ele estivesse se divertindo */
+.gt3a-fab { touch-action: none; user-select: none; }
+.gt3a-fab.arrastando { cursor: grabbing; transition: none; animation: gt3a-gingado .5s ease-in-out infinite alternate; }
+.gt3a-fab.arrastando .gt3a-dica { opacity: 0; }
+.gt3a-maos { position: absolute; inset: 0; pointer-events: none; }
+.gt3a-mao { position: absolute; top: -12px; width: 34px; height: 40px; overflow: visible; opacity: 0; transform: scale(.3); transition: opacity .18s, transform .22s cubic-bezier(.3,1.5,.5,1); }
+.gt3a-mao.esq { left: -31px; transform-origin: 97% 88%; }
+.gt3a-mao.dir { right: -31px; transform-origin: 3% 88%; }
+.gt3a-fab.arrastando .gt3a-mao { opacity: 1; transform: scale(1); }
+.gt3a-fab.arrastando .gt3a-mao.esq { animation: gt3a-tchau-e .38s ease-in-out infinite alternate; }
+.gt3a-fab.arrastando .gt3a-mao.dir { animation: gt3a-tchau-d .38s .19s ease-in-out infinite alternate; }
+@keyframes gt3a-tchau-e { from { transform: rotate(-22deg); } to { transform: rotate(30deg); } }
+@keyframes gt3a-tchau-d { from { transform: rotate(22deg); } to { transform: rotate(-30deg); } }
+@keyframes gt3a-gingado { from { transform: rotate(-7deg) scale(1.06); } to { transform: rotate(7deg) scale(1.06); } }
+
+/* Arrastando: a boquinha abre e fecha (rosto normal/Natal/Ano Novo) e a torta de aniversário ganha uma carinha */
+.gt3a-boca, .gt3a-rosto-torta { opacity: 0; transition: opacity .15s; }
+.gt3a-boca { transform-box: fill-box; transform-origin: 50% 0; }
+.gt3a-fab.arrastando .gt3a-sorriso { opacity: 0; }
+.gt3a-fab.arrastando .gt3a-rosto-torta, .gt3a-fab.arrastando .gt3a-boca { opacity: 1; }
+.gt3a-fab.arrastando .gt3a-boca { animation: gt3a-boca .3s ease-in-out infinite alternate; }
+@keyframes gt3a-boca { from { transform: scaleY(.35); } to { transform: scaleY(1.05); } }

@@ -1,8 +1,8 @@
 'use client'
 
-// "Notícias do dia" no Dashboard: gaveta à esquerda. Fechada = tira com um ícone por categoria;
-// o mouse parado em cima abre (num ícone, já na seção dele). Somente leitura: as tarefas agendadas
-// gravam em public.noticias_diarias; aqui só se consulta.
+// "Notícias do dia" no Dashboard: barra ao lado da saudação, com um chip por categoria. O mouse parado
+// num chip abre a lista de manchetes; a manchete sob o mouse "dá zoom" e mostra o detalhe (uma de cada vez).
+// Somente leitura: as tarefas agendadas gravam em public.noticias_diarias; aqui só se consulta.
 // Todo texto vem da internet — renderizado sempre como texto puro (nunca HTML).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -54,23 +54,19 @@ function lerVistas(): Record<string, string> {
 
 export default function NoticiasCorredor() {
   const [linhas, setLinhas] = useState<Linha[] | null>(null)
-  const [fechados, setFechados] = useState<Record<string, boolean>>({})
   const [vistas, setVistas] = useState<Record<string, string>>({})
   const [perfil, setPerfil] = useState<{ sst: boolean; empresas: boolean }>({ sst: false, empresas: false })
-  // Gaveta: fechada (só uma tira com ícones); abre quando o mouse para em cima e fecha ao sair.
-  const [gaveta, setGaveta] = useState(false)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const asideRef = useRef<HTMLElement>(null)
-  const secoes = useRef<Partial<Record<Categoria, HTMLElement | null>>>({})
-  const focoRef = useRef<Categoria | null>(null)
+  const [aberta, setAberta] = useState<Categoria | null>(null) // categoria com a lista de manchetes aberta
+  const [destaque, setDestaque] = useState<number | null>(null) // manchete em zoom
   const [novosSnap, setNovosSnap] = useState<Set<Categoria>>(new Set())
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const dTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const agendar = (abrir: boolean, ms: number, foco: Categoria | null = null) => {
+  const agendar = (cat: Categoria | null, ms: number) => {
     if (timer.current) clearTimeout(timer.current)
-    focoRef.current = foco
-    timer.current = setTimeout(() => setGaveta(abrir), ms)
+    timer.current = setTimeout(() => { setAberta(cat); setDestaque(null) }, ms)
   }
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); if (dTimer.current) clearTimeout(dTimer.current) }, [])
   useEffect(() => { setVistas(lerVistas()) }, [])
 
   // Prioridade dinâmica: quem está em Pessoas/PGR recebe SST primeiro; em Empresas, Contábil; nos dois, IA.
@@ -107,119 +103,112 @@ export default function NoticiasCorredor() {
   const blocos = BLOCOS.map(b => ({ ...b, linha: linhas?.find(l => l.categoria === b.cat) })).filter(b => b.linha)
     .sort((a, b) => (a.cat === primeira ? -1 : 0) - (b.cat === primeira ? -1 : 0))
 
-  // "Novo" = a tarefa gravou depois da última vez que a pessoa abriu esta categoria.
+  // "Novo" = a tarefa gravou depois da última vez que a pessoa abriu qualquer categoria.
   const ehNovo = useCallback((cat: Categoria) => {
     const at = linhas?.find(l => l.categoria === cat)?.atualizado_em
     return !!at && at > (vistas[cat] ?? '')
   }, [linhas, vistas])
 
-  // Ao abrir: marca TUDO como visto na hora (a animação do jornal para) e guarda o que era novo só para
-  // os chips "NOVO" dentro da gaveta. Num ícone, abre já na seção dele (expandida e rolada até ela).
+  // Ao abrir qualquer chip: marca TUDO como visto na hora (a animação do jornal para) e guarda o que era
+  // novo só para os selos "NOVO" dentro da lista, até fechar.
   useEffect(() => {
-    if (gaveta) {
-      setNovosSnap(new Set(BLOCOS.map(b => b.cat).filter(ehNovo)))
+    if (aberta) {
+      setNovosSnap(prev => prev.size ? prev : new Set(BLOCOS.map(b => b.cat).filter(ehNovo)))
       setVistas(prev => {
         const n = { ...prev }
         for (const l of linhas ?? []) if (l.atualizado_em) n[l.categoria] = l.atualizado_em
         try { localStorage.setItem(CHAVE_VISTAS, JSON.stringify(n)) } catch { /* sem storage */ }
         return n
       })
-      const foco = focoRef.current
-      if (!foco) return
-      setFechados(f => ({ ...f, [foco]: false }))
-      requestAnimationFrame(() => {
-        const aside = asideRef.current, sec = secoes.current[foco]
-        if (aside && sec) aside.scrollTo({ top: Math.max(0, sec.getBoundingClientRect().top - aside.getBoundingClientRect().top + aside.scrollTop - 8), behavior: "smooth" })
-      })
     } else {
       setNovosSnap(new Set())
-      asideRef.current?.scrollTo({ top: 0 })
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gaveta])
+  }, [aberta])
+
   if (!blocos.length) return null
   const algumNovo = blocos.some(b => ehNovo(b.cat))
+  const atual = blocos.find(b => b.cat === aberta)
 
   return (
     <div
-      className={`dash-noticias-col${gaveta ? ' aberto' : ''}`}
-      onMouseEnter={() => agendar(true, 70)}
-      onMouseLeave={() => agendar(false, 140)}
-      onFocus={() => { if (!gaveta) agendar(true, 0, focoRef.current) }}
-      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) agendar(false, 140) }}
+      onMouseEnter={() => { if (timer.current) clearTimeout(timer.current) }}
+      onMouseLeave={() => agendar(null, 280)}
+      onKeyDown={e => { if (e.key === 'Escape') agendar(null, 0) }}
+      style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', background: '#fff', border: '1px solid #E8EDF5', borderRadius: 12, padding: '6px 10px', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}
     >
-      <div className="dash-noticias-tira">
-        <span className={algumNovo ? 'dash-jornal-novo' : undefined} title={algumNovo ? 'Notícias novas!' : 'Notícias do dia'} style={{ fontSize: 18, position: 'relative' }}>
-          📰
-          {algumNovo && <span className="dash-jornal-selo">NOVO</span>}
-        </span>
-        {blocos.map(b => (
+      <span className={algumNovo ? 'dash-jornal-novo' : undefined} title={algumNovo ? 'Notícias novas!' : 'Notícias do dia'} style={{ fontSize: 18, position: 'relative', marginRight: algumNovo ? 26 : 0 }}>
+        📰
+        {algumNovo && <span className="dash-jornal-selo">NOVO</span>}
+      </span>
+      <span style={{ fontSize: 11, fontWeight: 800, color: INK, letterSpacing: '0.03em' }}>NOTÍCIAS DO DIA</span>
+      {blocos.map(b => {
+        const on = aberta === b.cat
+        return (
           <button
             key={b.cat}
-            title={`${b.rotulo}${ehNovo(b.cat) ? ' — novo' : ''}`}
-            aria-label={`Abrir notícias: ${b.rotulo}`}
-            onMouseEnter={() => agendar(true, 70, b.cat)}
-            onClick={() => agendar(true, 0, b.cat)}
-            onFocus={() => { focoRef.current = b.cat }}
-            style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, width: 52, padding: '6px 0', borderRadius: 8, background: b.fundo, border: 'none', borderLeft: `3px solid ${b.cor}`, fontSize: 16, cursor: 'pointer', fontFamily: 'inherit' }}
+            onMouseEnter={() => agendar(b.cat, 70)}
+            onFocus={() => agendar(b.cat, 0)}
+            onClick={() => { if (timer.current) clearTimeout(timer.current); setAberta(on ? null : b.cat); setDestaque(null) }}
+            aria-expanded={on}
+            style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 5, padding: '5px 11px', borderRadius: 99, border: `1px solid ${on ? b.cor : b.borda}`, background: on ? b.cor : b.fundo, color: on ? '#fff' : b.cor, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', transition: 'background .12s, color .12s' }}
           >
-            {b.icone}
-            <span style={{ fontSize: 9, fontWeight: 800, color: b.cor }}>{b.rotulo.split(' ')[0]}</span>
-            {ehNovo(b.cat) && <span className="dash-noticias-ponto" style={{ background: b.cor }} />}
+            <span>{b.icone}</span>{b.rotulo.split(' ')[0]}
+            {ehNovo(b.cat) && <span className="dash-noticias-ponto" style={{ background: b.cor, top: -2, right: -2 }} />}
           </button>
-        ))}
-        <span className="dash-noticias-vert">Notícias do dia</span>
-      </div>
-      <aside className="dash-noticias" aria-label="Notícias do dia" ref={asideRef}>
-        <div style={{ fontSize: 13, fontWeight: 800, color: INK, letterSpacing: '0.02em', padding: '2px 2px 0' }}>📰 Notícias do dia</div>
-        {blocos.map(({ cat, rotulo, icone, cor, fundo, borda, linha }) => {
-          const l = linha!
-          const itens: Item[] = Array.isArray(l.itens) ? (l.itens as Item[]).slice(0, MAX_ITENS) : []
-          const antigo = l.data_ref < limite
-          const aberto = !fechados[cat]
-          const obs = txt(l.observacao)
-          return (
-            <section key={cat} ref={el => { secoes.current[cat] = el }} style={{ flex: 'none', background: '#fff', borderRadius: 8, borderLeft: `4px solid ${cor}`, boxShadow: '0 1px 3px rgba(0,0,0,0.06)', overflow: 'hidden' }}>
-              <button
-                onClick={() => setFechados(f => ({ ...f, [cat]: aberto }))}
-                aria-expanded={aberto}
-                style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', padding: '9px 12px', background: aberto ? fundo : '#fff', border: 'none', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' }}
-              >
-                <span style={{ fontSize: 13, fontWeight: 700, color: cor, flex: 1, minWidth: 0 }}>{icone} {rotulo}</span>
-                {novosSnap.has(cat) && <span style={{ background: cor, color: '#fff', borderRadius: 99, padding: '0 6px', fontSize: 9, fontWeight: 800 }}>NOVO</span>}
-                <span style={{ fontSize: 10.5, color: antigo ? '#B45309' : '#9CA3AF', fontWeight: antigo ? 700 : 500 }}>
-                  {antigo ? `de ${fmtDia(l.data_ref)}` : fmtDia(l.data_ref)}
-                </span>
-                <span style={{ fontSize: 11, color: '#9CA3AF' }}>{aberto ? '▾' : '▸'}</span>
-              </button>
-              {aberto && (
-                <div style={{ padding: '0 12px 10px', display: 'flex', flexDirection: 'column', gap: 9 }}>
-                  {itens.map((it, i) => {
-                    const titulo = txt(it.titulo), resumo = txt(it.resumo), impacto = txt(it.impacto)
-                    const nome = txt(it.fonte_nome), href = urlSegura(it.fonte_url)
-                    if (!titulo && !resumo) return null
-                    return (
-                      <article key={i} style={{ paddingTop: i === 0 ? 0 : 9, borderTop: i === 0 ? 'none' : '1px solid #E8EDF5', overflowWrap: 'anywhere' }}>
-                        {titulo && <div style={{ fontSize: 12.5, fontWeight: 700, color: '#1E253D', lineHeight: 1.35 }}>{titulo}</div>}
-                        {resumo && <div style={{ fontSize: 12, color: '#374151', lineHeight: 1.45, marginTop: 2 }}>{resumo}</div>}
-                        {impacto && <div style={{ fontSize: 11.5, color: '#374151', background: fundo, border: `1px solid ${borda}`, borderRadius: 5, padding: '3px 7px', marginTop: 4, lineHeight: 1.4 }}><b>Impacto:</b> {impacto}</div>}
-                        {href && (
-                          <a href={href} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', marginTop: 4, fontSize: 11, fontWeight: 600, color: cor, textDecoration: 'none' }}>
-                            {nome || 'Fonte'} ↗
-                          </a>
-                        )}
-                        {!href && nome && <div style={{ marginTop: 4, fontSize: 11, color: '#6B7280' }}>{nome}</div>}
-                      </article>
-                    )
-                  })}
-                  {obs && <div style={{ fontSize: 11.5, color: '#6B7280', fontStyle: 'italic', overflowWrap: 'anywhere' }}>{obs}</div>}
-                  {!itens.length && !obs && <div style={{ fontSize: 11.5, color: '#9CA3AF', fontStyle: 'italic' }}>Nada relevante hoje.</div>}
-                </div>
-              )}
-            </section>
-          )
-        })}
-      </aside>
+        )
+      })}
+
+      {atual && (() => {
+        const l = atual.linha!
+        const itens: Item[] = (Array.isArray(l.itens) ? (l.itens as Item[]) : []).slice(0, MAX_ITENS).filter(it => txt(it.titulo) || txt(it.resumo))
+        const antigo = l.data_ref < limite
+        const obs = txt(l.observacao)
+        return (
+          <div style={{ position: 'absolute', top: '100%', left: 0, paddingTop: 12, zIndex: 60, width: 'min(420px, 92vw)' }}>
+          <div className="dash-noticias-pop" style={{ background: '#fff', borderRadius: 10, borderLeft: `4px solid ${atual.cor}`, boxShadow: '0 10px 30px rgba(30,37,61,0.18)', padding: '10px 14px 14px 10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 4px 8px' }}>
+              <span style={{ fontSize: 13, fontWeight: 800, color: atual.cor, flex: 1 }}>{atual.icone} {atual.rotulo}</span>
+              {novosSnap.has(atual.cat) && <span style={{ background: atual.cor, color: '#fff', borderRadius: 99, padding: '0 6px', fontSize: 9, fontWeight: 800 }}>NOVO</span>}
+              <span style={{ fontSize: 10.5, color: antigo ? '#B45309' : '#9CA3AF', fontWeight: antigo ? 700 : 500 }}>{antigo ? `de ${fmtDia(l.data_ref)}` : fmtDia(l.data_ref)}</span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {itens.map((it, i) => {
+                const titulo = txt(it.titulo), resumo = txt(it.resumo), impacto = txt(it.impacto)
+                const nome = txt(it.fonte_nome), href = urlSegura(it.fonte_url)
+                const zoom = destaque === i
+                return (
+                  <article
+                    key={i}
+                    onMouseEnter={() => { if (dTimer.current) clearTimeout(dTimer.current); dTimer.current = setTimeout(() => setDestaque(i), destaque === null ? 0 : 130) }}
+                    onMouseLeave={() => { if (dTimer.current) clearTimeout(dTimer.current) }}
+                    onClick={() => setDestaque(zoom ? null : i)}
+                    style={{
+                      cursor: 'pointer', overflowWrap: 'anywhere', borderRadius: 8, padding: zoom ? '10px 11px' : '7px 9px',
+                      background: zoom ? atual.fundo : '#FAFBFD', border: `1px solid ${zoom ? atual.borda : '#EEF1F7'}`,
+                      boxShadow: zoom ? '0 6px 18px rgba(30,37,61,0.14)' : 'none',
+                      transform: zoom ? 'scale(1.03)' : 'none', transformOrigin: '50% 0', transition: 'transform .14s ease, box-shadow .14s ease, background .14s ease',
+                    }}
+                  >
+                    <div style={{ fontSize: zoom ? 13.5 : 12.5, fontWeight: 700, color: '#1E253D', lineHeight: 1.35 }}>{titulo || resumo}</div>
+                    {zoom && (
+                      <div className="dash-noticia-zoom" style={{ marginTop: 5 }}>
+                        {titulo && resumo && <div style={{ fontSize: 12.5, color: '#374151', lineHeight: 1.5 }}>{resumo}</div>}
+                        {impacto && <div style={{ fontSize: 12, color: '#374151', background: '#fff', border: `1px solid ${atual.borda}`, borderRadius: 5, padding: '4px 8px', marginTop: 6, lineHeight: 1.45 }}><b>Impacto:</b> {impacto}</div>}
+                        {href && <a href={href} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', marginTop: 6, fontSize: 11.5, fontWeight: 700, color: atual.cor, textDecoration: 'none' }}>{nome || 'Fonte'} ↗</a>}
+                        {!href && nome && <div style={{ marginTop: 6, fontSize: 11, color: '#6B7280' }}>{nome}</div>}
+                      </div>
+                    )}
+                  </article>
+                )
+              })}
+              {!itens.length && <div style={{ fontSize: 12, color: '#9CA3AF', fontStyle: 'italic', padding: '0 4px' }}>Nada relevante hoje.</div>}
+              {obs && <div style={{ fontSize: 11.5, color: '#6B7280', fontStyle: 'italic', overflowWrap: 'anywhere', padding: '2px 4px 0' }}>{obs}</div>}
+            </div>
+          </div>
+          </div>
+        )
+      })()}
     </div>
   )
 }

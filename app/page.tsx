@@ -10,9 +10,9 @@ import DashboardModuleGrid from './components/DashboardModuleGrid'
 import { LateralTema } from './components/tema/DecoracoesTema'
 import NoticiasCorredor from './dashboard/NoticiasCorredor'
 
-// Árvore de Natal / taças / bolo na lateral: desligado para dar lugar às notícias do dia.
-// Mude para true no Natal do ano que vem (o componente continua intacto).
-const MOSTRAR_TEMA_LATERAL = false
+// Árvore de Natal / taças / bolo na lateral do Dashboard (as notícias agora ficam ao lado da saudação).
+// false = esconde a faixa lateral.
+const MOSTRAR_TEMA_LATERAL = true
 import { useEhMeuAniversario } from './components/useEhMeuAniversario'
 
 function greeting(profile: ReturnType<typeof useUser>['profile']): string {
@@ -109,9 +109,7 @@ export default function DashboardPage() {
   )
 
   return (
-    <div className="dash-layout" style={{ position: 'relative', display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-start', paddingLeft: MOSTRAR_TEMA_LATERAL ? 216 : undefined }}>
-      {/* Corredor esquerdo: notícias do dia (some sozinho se não houver dados) */}
-      <NoticiasCorredor />
+    <div className="dash-layout" style={{ position: 'relative', display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-start', justifyContent: 'center', maxWidth: 1760, margin: '0 auto', paddingLeft: MOSTRAR_TEMA_LATERAL ? 216 : undefined }}>
       {/* Natal: árvore · Ano Novo: taças — atrás de flag */}
       {MOSTRAR_TEMA_LATERAL && <LateralTema />}
       {/* Main content — quebra os painéis laterais para baixo quando não houver largura */}
@@ -170,15 +168,19 @@ export default function DashboardPage() {
             </button>
           </div>
         )}
-        <div style={{ marginBottom: 28 }}>
-          <h1 className="gt3-saudacao-tema" style={{ fontSize: 20, fontWeight: 700, color: '#1E253D', margin: 0 }}>
-            {aniversario
-              ? `Feliz Aniversário${profile?.nome?.trim() ? `, ${profile.nome.trim().split(' ')[0]}` : ''}! 🎂`
-              : greeting(profile)}
-          </h1>
-          <p style={{ fontSize: 13, color: '#6B7A99', marginTop: 4 }}>
-            Bem-vindo ao Sistema Interno GT3 — selecione um módulo abaixo
-          </p>
+        {/* Saudação + barra de notícias do dia ao lado (a barra some sozinha se não houver dados) */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 64, rowGap: 14, marginBottom: 28 }}>
+          <div>
+            <h1 className="gt3-saudacao-tema" style={{ fontSize: 20, fontWeight: 700, color: '#1E253D', margin: 0 }}>
+              {aniversario
+                ? `Feliz Aniversário${profile?.nome?.trim() ? `, ${profile.nome.trim().split(' ')[0]}` : ''}! 🎂`
+                : greeting(profile)}
+            </h1>
+            <p style={{ fontSize: 13, color: '#6B7A99', marginTop: 4 }}>
+              Bem-vindo ao Sistema Interno GT3 — selecione um módulo abaixo
+            </p>
+          </div>
+          <NoticiasCorredor />
         </div>
 
         <DashboardModuleGrid modules={dashboardModules} moduleNotifs={moduleNotifs} />

@@ -14,7 +14,12 @@ function Rosto() {
         <ellipse cx="24.500" cy="33" rx="2.900" ry="3.600" />
         <ellipse cx="39.500" cy="33" rx="2.900" ry="3.600" />
       </g>
-      <path d="M25 40.500q7 5.500 14 0" fill="none" stroke={ESC} strokeWidth="2.600" strokeLinecap="round" />
+      <path className="gt3a-sorriso" d="M25 40.500q7 5.500 14 0" fill="none" stroke={ESC} strokeWidth="2.600" strokeLinecap="round" />
+      {/* boquinha aberta: só aparece quando o botão é arrastado */}
+      <g className="gt3a-boca">
+        <path d="M24.500 39.500q7.500 13 15 0z" fill={ESC} stroke={ESC} strokeWidth="1.600" strokeLinejoin="round" />
+        <ellipse cx="32" cy="45.500" rx="4" ry="2.300" fill="#F27A8E" />
+      </g>
       <circle cx="19" cy="39" r="2.600" fill="#F4A6A6" opacity=".75" />
       <circle cx="45" cy="39" r="2.600" fill="#F4A6A6" opacity=".75" />
     </g>
@@ -61,6 +66,11 @@ function Torta() {
       <rect x="9" y="43" width="46" height="13" rx="4" fill="#E58FB0" />
       <path d="M9 49h46" stroke="#FFF7E6" strokeWidth="2.400" strokeDasharray="1 6" strokeLinecap="round" />
       <rect x="10" y="56" width="44" height="3.500" rx="2" fill={OURO} />
+      {/* carinha: só aparece quando o botão é arrastado */}
+      <g className="gt3a-rosto-torta">
+        <circle cx="24" cy="47" r="1.900" fill={ESC} /><circle cx="40" cy="47" r="1.900" fill={ESC} />
+        <g className="gt3a-boca"><ellipse cx="32" cy="51" rx="3.600" ry="3" fill={ESC} /><ellipse cx="32" cy="52.600" rx="2" ry="1.200" fill="#F27A8E" /></g>
+      </g>
     </g>
   )
 }

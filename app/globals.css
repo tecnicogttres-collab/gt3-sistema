@@ -353,35 +353,11 @@ textarea:focus {
   overflow-wrap: anywhere;
 }
 
-/* Dashboard: corredor esquerdo de notícias — altura total, rolagem interna */
-/* corredor = primeiro item da linha: ocupa a sobra de largura (até 520px) e empurra tudo para a direita */
-/* Gaveta de notícias: fechada = tira estreita; aberta (mouse parado em cima) = painel, e o resto do dashboard reacomoda */
-.dash-noticias-col {
-  flex: none; width: 76px; position: sticky; top: 0; align-self: flex-start;
-  overflow: hidden; border-radius: 8px; background: #F4F6FA;
-  transition: width .18s cubic-bezier(.2,.8,.2,1);
-}
-.dash-noticias-col.aberto { width: 360px; }
-.dash-noticias-tira {
-  position: absolute; inset: 0; width: 76px; display: flex; flex-direction: column; align-items: center; gap: 8px;
-  padding: 10px 0; border: none; background: transparent; cursor: pointer; font-family: inherit;
-  opacity: 1; transition: opacity .15s ease;
-}
-.dash-noticias-vert { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11px; font-weight: 700; color: #6B7A99; letter-spacing: .06em; margin-top: 4px; }
-.dash-noticias-col.aberto .dash-noticias-tira { opacity: 0; pointer-events: none; }
-.dash-noticias {
-  width: 360px; max-height: calc(100vh - 250px); overflow-y: auto;
-  display: flex; flex-direction: column; gap: 10px; padding: 10px;
-  opacity: 0; transition: opacity .18s ease;
-}
-.dash-noticias-col.aberto .dash-noticias { opacity: 1; transition-delay: .04s; }
-.dash-noticias-col:not(.aberto) .dash-noticias { pointer-events: none; height: 420px; overflow: hidden; }
-@media (max-width: 1100px) {
-  /* telas estreitas: sempre aberta, embaixo dos cards */
-  .dash-noticias-col, .dash-noticias-col.aberto { position: static; flex: 1 1 100%; width: auto; order: 99; }
-  .dash-noticias-tira { display: none; }
-  .dash-noticias { width: auto; opacity: 1; max-height: none; height: auto !important; overflow: visible !important; pointer-events: auto !important; }
-}
+/* Barra de notícias do dia (ao lado da saudação): item destacado "dá zoom" */
+@keyframes gt3NoticiaZoom { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: scale(1); } }
+@keyframes gt3NoticiaPop { from { opacity: 0; transform: translateY(-6px) scale(.97); } to { opacity: 1; transform: none; } }
+.dash-noticias-pop { animation: gt3NoticiaPop .16s ease-out both; transform-origin: 20% 0; }
+.dash-noticia-zoom { animation: gt3NoticiaZoom .16s ease-out both; transform-origin: 50% 0; }
 .dash-desig:empty { display: none; }
 
 /* Notícias novas: o jornal "chega" girando e fica balançando de leve até a pessoa abrir */

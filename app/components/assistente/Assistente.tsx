@@ -87,6 +87,19 @@ function RespostaView({ r, onChip, onNavegar }: { r: Resposta; onChip: (q: strin
   )
 }
 
+/** Bracinho fino de traço (estilo meme) que aparece quando o botão é arrastado: linha ondulada com mãozinha na ponta. */
+function Mao({ className, espelho }: { className: string; espelho?: boolean }) {
+  return (
+    <svg className={`gt3a-mao ${className}`} viewBox="0 0 34 40" focusable="false">
+      <g transform={espelho ? 'translate(34 0) scale(-1 1)' : undefined} fill="none" stroke="#1E253D" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M33 35 C24 36, 20 31, 19 26 C18 21, 12 21, 11 15" />
+        <circle cx="11" cy="13" r="2.6" fill="#1E253D" stroke="none" />
+        <path d="M8.4 10.8 L6 6.6 M11 10.2 L10.6 5.2 M13.6 10.8 L15.6 6.4" strokeWidth="1.7" />
+      </g>
+    </svg>
+  )
+}
+
 export default function Assistente() {
   const { profile } = useUser()
   const tema = useTemaSazonal()
@@ -103,6 +116,11 @@ export default function Assistente() {
   const [hIdx, setHIdx] = useState(-1)
   const [some, setSome] = useState(false)
   const [baseFab, setBaseFab] = useState(20)
+  // Posição escolhida arrastando o botão (distância das bordas direita/inferior). null = canto padrão.
+  const [pos, setPos] = useState<{ right: number; bottom: number } | null>(null)
+  const [arrastando, setArrastando] = useState(false)
+  const arrasto = useRef<{ x: number; y: number; right: number; bottom: number; moveu: boolean } | null>(null)
+  const foiArrasto = useRef(false)
   const listaRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const fabRef = useRef<HTMLButtonElement>(null)
@@ -139,6 +157,43 @@ export default function Assistente() {
   }, [])
 
   useEffect(() => { if (aberto) window.setTimeout(() => inputRef.current?.focus(), 50) }, [aberto])
+
+  // Posição do botão: lembra onde a pessoa deixou e mantém dentro da tela.
+  useEffect(() => {
+    try { const p = JSON.parse(localStorage.getItem('gt3a-pos') ?? 'null'); if (p && typeof p.right === 'number' && typeof p.bottom === 'number') setPos(p) } catch { /* sem storage */ }
+    const caber = () => setPos(p => p ? { right: Math.min(Math.max(6, p.right), Math.max(6, window.innerWidth - 64)), bottom: Math.min(Math.max(6, p.bottom), Math.max(6, window.innerHeight - 64)) } : p)
+    window.addEventListener('resize', caber)
+    return () => window.removeEventListener('resize', caber)
+  }, [])
+
+  function aoApertar(e: React.PointerEvent<HTMLButtonElement>) {
+    if (e.button !== 0) return
+    const r = e.currentTarget.getBoundingClientRect()
+    arrasto.current = { x: e.clientX, y: e.clientY, right: window.innerWidth - r.right, bottom: window.innerHeight - r.bottom, moveu: false }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  function aoMover(e: React.PointerEvent<HTMLButtonElement>) {
+    const a = arrasto.current
+    if (!a) return
+    const dx = e.clientX - a.x, dy = e.clientY - a.y
+    if (!a.moveu && Math.hypot(dx, dy) < 6) return
+    if (!a.moveu) { a.moveu = true; setArrastando(true) }
+    const w = e.currentTarget.offsetWidth, h = e.currentTarget.offsetHeight
+    setPos({
+      right: Math.min(Math.max(6, a.right - dx), window.innerWidth - w - 6),
+      bottom: Math.min(Math.max(6, a.bottom - dy), window.innerHeight - h - 6),
+    })
+  }
+  function aoSoltar(e: React.PointerEvent<HTMLButtonElement>) {
+    const a = arrasto.current
+    arrasto.current = null
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+    if (!a?.moveu) return
+    foiArrasto.current = true // o clique que vem logo após o arrasto não abre o chat
+    window.setTimeout(() => { foiArrasto.current = false }, 0)
+    window.setTimeout(() => setArrastando(false), 450) // as mãozinhas se despedem
+    setPos(p => { if (p) { try { localStorage.setItem('gt3a-pos', JSON.stringify(p)) } catch { /* sem storage */ } } return p })
+  }
 
   // Ao chegar a resposta, rola até a pergunta (a resposta fica logo abaixo dela).
   useEffect(() => {
@@ -186,10 +241,15 @@ export default function Assistente() {
   return (
     <div className="gt3a" data-clima={clima} onKeyDown={e => { if (e.key === 'Escape' && aberto) fechar() }}>
       <button
-        ref={fabRef} type="button" className={`gt3a-fab${aberto ? ' aberto' : ''}${some ? ' some' : ''}`} style={{ bottom: baseFab }}
-        aria-label="Perguntar ao sistema" aria-expanded={aberto} aria-controls="gt3a-painel" onClick={() => setAberto(true)}
+        ref={fabRef} type="button" className={`gt3a-fab${aberto ? ' aberto' : ''}${some ? ' some' : ''}${arrastando ? ' arrastando' : ''}`}
+        style={pos ? { right: pos.right, bottom: pos.bottom } : { bottom: baseFab }}
+        onPointerDown={aoApertar} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar}
+        aria-label="Perguntar ao sistema" aria-expanded={aberto} aria-controls="gt3a-painel" onClick={() => { if (!foiArrasto.current) setAberto(true) }}
       >
         <Mascote clima={clima} />
+        <span className="gt3a-maos" aria-hidden="true">
+          <Mao className="esq" /><Mao className="dir" espelho />
+        </span>
         <span className="gt3a-dica">Perguntar ao sistema</span>
       </button>
 

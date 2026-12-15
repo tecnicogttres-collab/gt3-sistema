@@ -196,10 +196,10 @@ function andar(topo: number, base: number, meia: number, babados: number) {
 }
 
 function ArvoreNatal() {
-  const [acesa, setAcesa] = useState(false)
+  const [acesa, setAcesa] = useState(true) // luzinhas piscando por padrão; quem apagar fica apagado
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage só existe no navegador (evita divergir da renderização do servidor)
-    try { setAcesa(localStorage.getItem(ARVORE_KEY) === '1') } catch { /* ignore */ }
+    try { setAcesa(localStorage.getItem(ARVORE_KEY) !== '0') } catch { /* ignore */ }
   }, [])
   function alternar() {
     setAcesa(a => {
