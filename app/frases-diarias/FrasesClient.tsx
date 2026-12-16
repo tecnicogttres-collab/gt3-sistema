@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { createClient } from '../lib/supabase'
+import { useUser } from '../components/UserContext'
+import { lerFrasesJson, type FraseNova } from './importar'
 
 const PRIMARY = '#2A4F96'
 const PRIMARY_LIGHT = '#EBF0FB'
@@ -58,6 +60,11 @@ function formatDatePlaylist(dateStr: string) {
 }
 
 export default function FrasesClient() {
+  const { profile } = useUser()
+  const isAdmin = profile?.papel === 'admin'
+  const [colarAberto, setColarAberto] = useState(false)
+  const [colarTexto, setColarTexto] = useState('')
+  const [importando, setImportando] = useState(false)
   const [quotes, setQuotes] = useState<Quote[]>([])
   const [quoteOfDay, setQuoteOfDay] = useState<Quote | null>(null)
   const [loading, setLoading] = useState(true)
@@ -275,31 +282,48 @@ export default function FrasesClient() {
     showToast('Arquivo exportado.')
   }
 
+  // ── Importação (arquivo ou JSON colado) ───────────────────────
+  async function inserirFrases(novas: FraseNova[]) {
+    const supabase = createClient()
+    const { data: inserted, error } = await supabase.from('frases')
+      .insert(novas).select('id, texto, autor, ativo, created_at')
+    if (error) { showToast('Erro ao importar.'); return false }
+    setQuotes(qs => [...qs, ...(inserted ?? []).map(rowToQuote)])
+    showToast(`${inserted?.length ?? 0} frase(s) importada(s).`)
+    return true
+  }
+
   function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
     const reader = new FileReader()
     reader.onload = async ev => {
       try {
-        const parsed = JSON.parse(ev.target?.result as string)
-        if (!Array.isArray(parsed.quotes)) throw new Error('Formato inválido')
-        const existingTexts = new Set(quotes.map(q => q.text))
-        const toInsert = (parsed.quotes as Partial<Quote>[])
-          .filter(q => q.text && !existingTexts.has(String(q.text).trim()))
-          .map(q => ({ texto: String(q.text).trim(), autor: String(q.author || '').trim() }))
-        if (!toInsert.length) { showToast('Nenhuma frase nova para importar.'); return }
-        const supabase = createClient()
-        const { data: inserted, error } = await supabase.from('frases')
-          .insert(toInsert).select('id, texto, autor, ativo, created_at')
-        if (error) { showToast('Erro ao importar.'); return }
-        setQuotes(qs => [...qs, ...(inserted ?? []).map(rowToQuote)])
-        showToast(`${inserted?.length ?? 0} frase(s) importada(s).`)
+        const { novas } = lerFrasesJson(String(ev.target?.result), quotes.map(q => q.text))
+        if (!novas.length) { showToast('Nenhuma frase nova para importar.'); return }
+        await inserirFrases(novas)
       } catch (err) {
         showToast('Erro ao importar: ' + (err as Error).message)
       }
     }
     reader.readAsText(file)
     e.target.value = ''
+  }
+
+  const leituraColada = useMemo(() => {
+    if (!colarTexto.trim()) return null
+    try {
+      return { ...lerFrasesJson(colarTexto, quotes.map(q => q.text)), erro: '' }
+    } catch (err) {
+      return { novas: [] as FraseNova[], repetidas: 0, invalidas: 0, erro: (err as Error).message }
+    }
+  }, [colarTexto, quotes])
+
+  async function handleAdicionarColadas() {
+    if (!leituraColada?.novas.length) return
+    setImportando(true)
+    if (await inserirFrases(leituraColada.novas)) { setColarTexto(''); setColarAberto(false) }
+    setImportando(false)
   }
 
   const authors = useMemo(() => {
@@ -463,6 +487,50 @@ export default function FrasesClient() {
             </div>
           ))}
         </div>
+
+        {/* Colar JSON — só admin */}
+        {isAdmin && (
+          <div style={{ background: '#fff', border: `1px solid ${BORDER}`, borderRadius: 12, padding: '14px 20px', marginBottom: 24 }}>
+            <button onClick={() => setColarAberto(v => !v)} style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: 13, fontWeight: 700, color: INK, fontFamily: 'inherit' }}>
+              {colarAberto ? '▾' : '▸'} Adicionar frases em lote (colar JSON)
+            </button>
+            {colarAberto && (
+              <div style={{ marginTop: 12 }}>
+                <textarea value={colarTexto} onChange={e => setColarTexto(e.target.value)} spellCheck={false}
+                  placeholder={'{ "frases": [ { "texto": "…", "autor": "…", "fonte": "" } ] }'}
+                  style={{ ...inputStyle, minHeight: 140, resize: 'vertical', fontFamily: 'Consolas, monospace', fontSize: 12.5, lineHeight: 1.5 }} />
+                {leituraColada?.erro && <p style={{ fontSize: 12.5, color: DANGER, margin: '8px 0 0' }}>{leituraColada.erro}</p>}
+                {leituraColada && !leituraColada.erro && (
+                  <>
+                    <p style={{ fontSize: 12.5, color: MUTED, margin: '8px 0 6px' }}>
+                      <strong style={{ color: SUCCESS }}>{leituraColada.novas.length} nova(s)</strong>
+                      {' · '}{leituraColada.repetidas} repetida(s), ignorada(s)
+                      {leituraColada.invalidas > 0 && ` · ${leituraColada.invalidas} sem texto, ignorada(s)`}
+                    </p>
+                    {leituraColada.novas.length > 0 && (
+                      <div style={{ border: `1px solid ${BORDER}`, borderRadius: 8, maxHeight: 220, overflowY: 'auto' }}>
+                        {leituraColada.novas.map((f, i) => (
+                          <div key={i} style={{ padding: '7px 12px', fontSize: 13, color: INK, borderTop: i > 0 ? `1px solid ${BORDER}` : undefined }}>
+                            {f.texto} <span style={{ color: MUTED, fontSize: 12 }}>— {f.autor || 'Sem autor'}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+                <button onClick={() => void handleAdicionarColadas()} disabled={!leituraColada?.novas.length || importando}
+                  style={{
+                    marginTop: 10, padding: '9px 20px', borderRadius: 8, border: 'none', fontSize: 13, fontWeight: 600,
+                    background: leituraColada?.novas.length && !importando ? PRIMARY : '#E2E8F0',
+                    color: leituraColada?.novas.length && !importando ? '#fff' : MUTED,
+                    cursor: leituraColada?.novas.length && !importando ? 'pointer' : 'not-allowed',
+                  }}>
+                  {importando ? 'Adicionando…' : `Adicionar ${leituraColada?.novas.length || ''} frase(s)`}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Tabs */}
         <div style={{ display: 'flex', gap: 0, borderBottom: `2px solid ${BORDER}`, marginBottom: 20 }}>
