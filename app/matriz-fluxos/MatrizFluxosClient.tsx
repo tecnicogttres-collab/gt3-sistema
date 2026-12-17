@@ -485,7 +485,7 @@ export default function MatrizFluxosClient() {
         )}
       </div>
 
-      <datalist id="mfx-docs">{CATALOGO_DOCS.map(([c, n]) => <option key={c + n} value={`${c} – ${n}`} />)}</datalist>
+      <datalist id="mfx-docs">{CATALOGO_DOCS.map(([c, n, t], i) => <option key={`${i}-${c}-${t}`} value={`${c} – ${n}`} />)}</datalist>
       {aviso && <div className="toast">{aviso}<button onClick={() => setAviso('')}>OK</button></div>}
       {modal && <Modais modal={modal} dados={dados} fechar={() => setModal(null)} setModal={setModal} excluir={excluir} chamar={chamar} abrir={abrir} aviso={msg} cur={cur} limparCur={() => setCur(null)} />}
     </div>
