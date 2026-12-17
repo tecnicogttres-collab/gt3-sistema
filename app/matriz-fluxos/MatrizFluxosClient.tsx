@@ -624,7 +624,7 @@ function Geral({ dados, ed, podeEditar, busca, setBusca, abrir, setModal, exclui
 }) {
   const [abertasA, setAbertasA] = useState<Set<string>>(new Set())
   const [abertosF, setAbertosF] = useState<Set<string>>(new Set())
-  const [grupoFiltro, setGrupoFiltro] = useState('')
+  const grupoFiltro = ''
   const [soPend, setSoPend] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [cam, setCam] = useState<Record<string, Etapa[]>>({})
@@ -662,12 +662,8 @@ function Geral({ dados, ed, podeEditar, busca, setBusca, abrir, setModal, exclui
         <span className="tbtn zm"><button onClick={() => setZoom(z => Math.max(0.5, +(z - 0.1).toFixed(1)))} aria-label="Diminuir">−</button>{Math.round(zoom * 100)}%<button onClick={() => setZoom(z => Math.min(1.5, +(z + 0.1).toFixed(1)))} aria-label="Aumentar">＋</button></span>
         {ed && <button className="btn-pri" onClick={() => setModal({ t: 'area' })}>＋ Nova área</button>}
       </div>
-      <div className="ovchips">
-        <button className={`ovchip${!grupoFiltro ? ' on' : ''}`} onClick={() => setGrupoFiltro('')}>Todos os grupos</button>
-        {dados.grupos.map(g => <button key={g.id} className={`ovchip${grupoFiltro === g.id ? ' on' : ''}`} onClick={() => { setGrupoFiltro(g.id); setAbertasA(s => new Set(s).add(g.area_id)) }}>📁 {g.nome}</button>)}
-      </div>
       <div className="ovzoom" style={{ zoom }}>
-        <div className="ovroot"><small>GT3 CONSULTORIA</small><b>Matriz de fluxos</b><span>Clique em um fluxo e responda SIM ou NÃO aqui mesmo</span></div>
+        <div className="ovroot"><small>GT3 CONSULTORIA</small><b>Matriz de decisões</b><span>Clique em um fluxo e responda SIM ou NÃO aqui mesmo</span></div>
         <div className="ovstem" />
         {!dados.areas.length && <div className="ban"><b>A Matriz ainda está vazia.</b><p>{podeEditar ? 'Crie a primeira área ou importe os dados iniciais (só admin, uma vez).' : 'Peça à gestão para cadastrar os fluxos.'}</p>
           {podeEditar && <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}><button className="btn-pri" onClick={() => setModal({ t: 'area' })}>＋ Nova área</button><button className="btn-sec" onClick={importar}>Importar dados iniciais</button></div>}</div>}
