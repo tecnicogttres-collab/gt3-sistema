@@ -584,52 +584,122 @@ function Editor({ f, sel, setSel, editar, adicionar, trocarTipo, removerNo, alte
   )
 }
 
-/* ---------- visão geral (organograma) ---------- */
+/* ---------- visão geral (organograma com consulta inline) ---------- */
+function Passeio({ f, caminho, setCaminho, abrirFluxograma }: { f: Fluxo; caminho: Etapa[]; setCaminho: (c: Etapa[]) => void; abrirFluxograma: () => void }) {
+  if (!f.raiz) return <div className="pas"><p className="desc">Este fluxo ainda não tem passos.</p></div>
+  const atual = achar(f.raiz, caminho[caminho.length - 1]?.id ?? f.raiz.id)
+  const antes = caminho.slice(0, -1).map(e => ({ e, n: achar(f.raiz, e.id) })).filter((x): x is { e: Etapa; n: No } => !!x.n)
+  const t = atual ? TONS[atual.tom] : TONS.neutro
+  const ir = (r: Ramo) => { if (!atual) return; const p = atual[r]; if (p) setCaminho([...caminho.slice(0, -1), { id: atual.id, ans: r }, { id: p.id }]) }
+  return (
+    <div className="pas">
+      {f.descricao && <p className="desc">{f.descricao}</p>}
+      {antes.map(({ e, n }, i) => (
+        <div key={n.id} className="pst"><span className="nn">{i + 1}</span><span className="tt2">{n.texto || '(sem texto)'}</span>{e.ans && <span className={`r ${e.ans === 'sim' ? 'sim' : e.ans === 'nao' ? 'nao' : 'pr'}`}>{e.ans === 'sim' ? 'SIM' : e.ans === 'nao' ? 'NÃO' : 'OK'}</span>}</div>
+      ))}
+      {atual?.tipo === 'pergunta' && (
+        <div className="pq"><div className="pst"><span className="nn">{antes.length + 1}</span><span className="tt2">{atual.texto || '(pergunta sem texto)'}</span></div>
+          {atual.detalhe && <p className="desc">{atual.detalhe}</p>}
+          <div className="yn"><button className="s" disabled={!atual.sim} onClick={() => ir('sim')}>SIM</button><button className="n" disabled={!atual.nao} onClick={() => ir('nao')}>NÃO</button></div>
+          {(!atual.sim || !atual.nao) && <p className="desc">Um dos caminhos ainda está a definir.</p>}</div>
+      )}
+      {atual?.tipo === 'acao' && (
+        <div className="res" style={{ ['--t' as string]: t.color }}>
+          <div className="k">⚑ Resultado · {t.label}</div>
+          <div className="tx">{atual.texto || '(passo sem texto — a definir)'}</div>
+          {atual.detalhe && <div className="dt">{atual.detalhe}</div>}
+          {atual.prox
+            ? <button className="btn-pri" onClick={() => setCaminho([...caminho.slice(0, -1), { id: atual.id, ans: 'prox' }, { id: atual.prox!.id }])}>Continuar →</button>
+            : <div className="fim">⚑ Fim do fluxo. Siga a orientação acima.</div>}
+        </div>
+      )}
+      <div className="pact"><button className="lnkbtn" onClick={() => setCaminho([{ id: f.raiz!.id }])}>↺ Recomeçar</button><button className="lnkbtn" onClick={abrirFluxograma}>Ver fluxograma completo</button></div>
+    </div>
+  )
+}
+
 function Geral({ dados, ed, podeEditar, busca, setBusca, abrir, setModal, excluir, importar }: {
   dados: Dados; ed: boolean; podeEditar: boolean; busca: string; setBusca: (s: string) => void; abrir: (id: string) => void
   setModal: (m: Modal) => void; excluir: (t: string, c: string, qs: string) => void; importar: () => void
 }) {
+  const [abertasA, setAbertasA] = useState<Set<string>>(new Set())
+  const [abertosF, setAbertosF] = useState<Set<string>>(new Set())
+  const [grupoFiltro, setGrupoFiltro] = useState('')
+  const [soPend, setSoPend] = useState(false)
+  const [zoom, setZoom] = useState(1)
+  const [cam, setCam] = useState<Record<string, Etapa[]>>({})
   const q = norm(busca)
-  const casa = (f: Fluxo) => !q || textoDoFluxo(f, dados.areas.find(a => a.id === f.area_id), dados.grupos.find(g => g.id === f.grupo_id)).includes(q)
+  const alterna = (set: Set<string>, id: string) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); return n }
+  const casa = (f: Fluxo) => (!q || textoDoFluxo(f, dados.areas.find(a => a.id === f.area_id), dados.grupos.find(g => g.id === f.grupo_id)).includes(q)) && (!soPend || pendencias(f) > 0) && (!grupoFiltro || f.grupo_id === grupoFiltro)
+  const nPend = dados.fluxos.filter(f => pendencias(f) > 0).length
+  const todasAreas = new Set(dados.areas.map(a => a.id)), todosFluxos = new Set(dados.fluxos.map(f => f.id))
+
   const linha = (f: Fluxo) => {
-    const p = pendencias(f)
+    const aberto = abertosF.has(f.id) || (!!q && true), p = pendencias(f), ap = f.documentos_aplicaveis
     return (
-      <div className="ovrow" key={f.id}>
-        <button className="ovf" onClick={() => abrir(f.id)}>{f.titulo}{p > 0 && <span className="tbd" title={`${plural(p, 'pendência', 'pendências')} nos passos`}>a definir</span>}<small>{plural(contarNos(f.raiz), 'passo', 'passos')}</small></button>
-        {ed && <button className="fdel" title="Excluir fluxo" onClick={() => excluir(`Excluir o fluxo “${f.titulo}”?`, 'Os passos dele também serão excluídos.', `?entidade=fluxo&id=${f.id}`)}>🗑</button>}
+      <div key={f.id} className={`ovfx${aberto ? ' open' : ''}`}>
+        <div className="ovrow">
+          <button className="ovf" onClick={() => setAbertosF(s => alterna(s, f.id))} aria-expanded={aberto}>
+            <span className="cv">›</span>
+            <span className="ovt"><b>{f.titulo}</b><small>{plural(contarNos(f.raiz), 'passo', 'passos')} · {ap.length ? ap.slice(0, 2).join(', ') + (ap.length > 2 ? ` +${ap.length - 2}` : '') : 'todos os docs'}{p > 0 && <em> · a definir</em>}</small></span>
+          </button>
+          <button className="mbt" title="Abrir o fluxograma deste fluxo" onClick={() => abrir(f.id)}>⛓</button>
+          {ed && <button className="mbt dng" title="Excluir fluxo" onClick={() => excluir(`Excluir o fluxo “${f.titulo}”?`, 'Os passos dele também serão excluídos.', `?entidade=fluxo&id=${f.id}`)}>🗑</button>}
+        </div>
+        {aberto && <Passeio f={f} caminho={cam[f.id] ?? (f.raiz ? [{ id: f.raiz.id }] : [])} setCaminho={c => setCam(m => ({ ...m, [f.id]: c }))} abrirFluxograma={() => abrir(f.id)} />}
       </div>
     )
   }
+
   return (
     <div className="bd ge">
       <div className="ovtb">
-        <label className="srch">🔍<input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar situação, documento ou texto…" /></label>
+        <label className="srch">🔍<input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Procurar situação, documento ou passo" /></label>
+        <span style={{ flex: 1 }} />
+        <button className={`tbtn${soPend ? ' on' : ''}`} onClick={() => setSoPend(v => !v)} title="Mostrar só os fluxos incompletos">⚠ {nPend} a definir</button>
+        <button className="tbtn" onClick={() => { setAbertasA(todasAreas); setAbertosF(todosFluxos) }}>⤢ Abrir</button>
+        <button className="tbtn" onClick={() => { setAbertasA(new Set()); setAbertosF(new Set()) }}>⤡ Recolher</button>
+        <span className="tbtn zm"><button onClick={() => setZoom(z => Math.max(0.5, +(z - 0.1).toFixed(1)))} aria-label="Diminuir">−</button>{Math.round(zoom * 100)}%<button onClick={() => setZoom(z => Math.min(1.5, +(z + 0.1).toFixed(1)))} aria-label="Aumentar">＋</button></span>
         {ed && <button className="btn-pri" onClick={() => setModal({ t: 'area' })}>＋ Nova área</button>}
       </div>
-      <div className="ovroot">Matriz de fluxos</div>
-      {!dados.areas.length && <div className="ban"><b>A Matriz ainda está vazia.</b><p>{podeEditar ? 'Crie a primeira área ou importe os dados iniciais (só admin, uma vez).' : 'Peça à gestão para cadastrar os fluxos.'}</p>
-        {podeEditar && <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}><button className="btn-pri" onClick={() => setModal({ t: 'area' })}>＋ Nova área</button><button className="btn-sec" onClick={importar}>Importar dados iniciais</button></div>}</div>}
-      <div className="ovcols">
+      <div className="ovchips">
+        <button className={`ovchip${!grupoFiltro ? ' on' : ''}`} onClick={() => setGrupoFiltro('')}>Todos os grupos</button>
+        {dados.grupos.map(g => <button key={g.id} className={`ovchip${grupoFiltro === g.id ? ' on' : ''}`} onClick={() => { setGrupoFiltro(g.id); setAbertasA(s => new Set(s).add(g.area_id)) }}>📁 {g.nome}</button>)}
+      </div>
+      <div className="ovzoom" style={{ zoom }}>
+        <div className="ovroot"><small>GT3 CONSULTORIA</small><b>Matriz de fluxos</b><span>Clique em um fluxo e responda SIM ou NÃO aqui mesmo</span></div>
+        <div className="ovstem" />
+        {!dados.areas.length && <div className="ban"><b>A Matriz ainda está vazia.</b><p>{podeEditar ? 'Crie a primeira área ou importe os dados iniciais (só admin, uma vez).' : 'Peça à gestão para cadastrar os fluxos.'}</p>
+          {podeEditar && <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}><button className="btn-pri" onClick={() => setModal({ t: 'area' })}>＋ Nova área</button><button className="btn-sec" onClick={importar}>Importar dados iniciais</button></div>}</div>}
         {dados.areas.map((a, i) => {
           const fa = dados.fluxos.filter(f => f.area_id === a.id && casa(f))
-          if (q && !fa.length) return null
-          const gr = dados.grupos.filter(g => g.area_id === a.id)
+          const nGr = dados.grupos.filter(g => g.area_id === a.id).length, nFx = dados.fluxos.filter(f => f.area_id === a.id).length
+          if ((q || soPend || grupoFiltro) && !fa.length) return null
+          const aberta = abertasA.has(a.id) || !!q || soPend
+          const gr = dados.grupos.filter(g => g.area_id === a.id && (!grupoFiltro || g.id === grupoFiltro))
+          const soltos = fa.filter(f => !f.grupo_id)
           return (
-            <section key={a.id} className="ova" style={{ ['--ac' as string]: CORES[i % CORES.length] }}>
-              <h3>{a.nome}<span className="cnt">{plural(fa.length, 'fluxo', 'fluxos')}</span>
-                {ed && <><button className="mbt" title="Novo grupo" onClick={() => setModal({ t: 'grupo', areaId: a.id })}>📁</button><button className="mbt" title="Novo fluxo" onClick={() => setModal({ t: 'fluxo', areaId: a.id })}>＋</button><button className="mbt dng" title="Excluir área" onClick={() => setModal({ t: 'delArea', area: a })}>🗑</button></>}</h3>
-              {fa.filter(f => !f.grupo_id).map(linha)}
-              {gr.map(g => {
-                const fg = fa.filter(f => f.grupo_id === g.id)
-                if (q && !fg.length) return null
-                return (
-                  <div key={g.id} className="ovg">
-                    <h4>📁 {g.nome}<span className="cnt">{fg.length}</span>
-                      {ed && <><button className="mbt" title="Novo fluxo no grupo" onClick={() => setModal({ t: 'fluxo', areaId: a.id, grupoId: g.id })}>＋</button><button className="mbt dng" title="Excluir grupo" onClick={() => excluir(`Excluir o grupo “${g.nome}”?`, 'Os fluxos dele não serão apagados: ficam soltos na área.', `?entidade=grupo&id=${g.id}`)}>🗑</button></>}</h4>
-                    {fg.length ? fg.map(linha) : <div className="empty sm">Nenhum fluxo.</div>}
-                  </div>
-                )
-              })}
+            <section key={a.id} className="ovarea" style={{ ['--ac' as string]: CORES[i % CORES.length] }}>
+              <div className="ovbar">
+                <button className="ovbtn" onClick={() => setAbertasA(s => alterna(s, a.id))} aria-expanded={aberta}><span className={`cv${aberta ? ' o' : ''}`}>›</span><span><b>{a.nome.toUpperCase()}</b><small>{plural(nGr, 'grupo', 'grupos')} · {plural(nFx, 'fluxo', 'fluxos')}</small></span></button>
+                {ed && <><button className="mbt w" title="Novo grupo" onClick={() => setModal({ t: 'grupo', areaId: a.id })}>📁</button><button className="mbt w" title="Novo fluxo" onClick={() => setModal({ t: 'fluxo', areaId: a.id })}>＋</button><button className="mbt w" title="Renomear ou mover" onClick={() => setModal({ t: 'area', area: a })}>⋯</button><button className="mbt w" title="Excluir área" onClick={() => setModal({ t: 'delArea', area: a })}>🗑</button></>}
+              </div>
+              {aberta && (
+                <div className="ovgrid">
+                  {soltos.length > 0 && <div className="ovg"><h4>Sem grupo<span className="cnt">{soltos.length}</span></h4>{soltos.map(linha)}</div>}
+                  {gr.map(g => {
+                    const fg = fa.filter(f => f.grupo_id === g.id)
+                    if ((q || soPend) && !fg.length) return null
+                    return (
+                      <div key={g.id} className="ovg">
+                        <h4>📁 {g.nome}<span className="cnt">{dados.fluxos.filter(f => f.grupo_id === g.id).length}</span>
+                          {ed && <><button className="mbt" title="Novo fluxo no grupo" onClick={() => setModal({ t: 'fluxo', areaId: a.id, grupoId: g.id })}>＋</button><button className="mbt" title="Renomear ou mover" onClick={() => setModal({ t: 'grupo', grupo: g })}>⋯</button><button className="mbt dng" title="Excluir grupo" onClick={() => excluir(`Excluir o grupo “${g.nome}”?`, 'Os fluxos dele não serão apagados: ficam soltos na área.', `?entidade=grupo&id=${g.id}`)}>🗑</button></>}</h4>
+                        {fg.length ? fg.map(linha) : <div className="empty sm">Nenhum fluxo.</div>}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
             </section>
           )
         })}
