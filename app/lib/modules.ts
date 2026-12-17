@@ -303,7 +303,7 @@ export const MODULES: Module[] = [
   },
   {
     id: 'matriz_fluxos',
-    label: 'Matriz de Fluxos',
+    label: 'Matriz de Decisões',
     color: '#2A4F96',
     path: '/matriz-fluxos',
     description: 'Guia de decisão para o avaliador: responda SIM ou NÃO e chegue à ação certa',

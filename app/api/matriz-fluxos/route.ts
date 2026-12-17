@@ -55,7 +55,7 @@ async function proximaOrdem(admin: ReturnType<typeof createAdminClient>, ent: En
 export async function POST(req: NextRequest) {
   const c = await getCaller()
   if (!c) return erro('Não autenticado', 401)
-  if (!podeEditar(c.role)) return erro('Só admin ou gestor edita a Matriz de Fluxos', 403)
+  if (!podeEditar(c.role)) return erro('Só admin ou gestor edita a Matriz de Decisões', 403)
   const admin = createAdminClient()
   const b = await req.json().catch(() => ({}))
   const ent = b.entidade as Ent
@@ -91,7 +91,7 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const c = await getCaller()
   if (!c) return erro('Não autenticado', 401)
-  if (!podeEditar(c.role)) return erro('Só admin ou gestor edita a Matriz de Fluxos', 403)
+  if (!podeEditar(c.role)) return erro('Só admin ou gestor edita a Matriz de Decisões', 403)
   const admin = createAdminClient()
   const b = await req.json().catch(() => ({}))
   const ent = b.entidade as Ent
@@ -160,7 +160,7 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const c = await getCaller()
   if (!c) return erro('Não autenticado', 401)
-  if (!podeEditar(c.role)) return erro('Só admin ou gestor edita a Matriz de Fluxos', 403)
+  if (!podeEditar(c.role)) return erro('Só admin ou gestor edita a Matriz de Decisões', 403)
   const admin = createAdminClient()
   const u = new URL(req.url)
   const ent = u.searchParams.get('entidade') as Ent

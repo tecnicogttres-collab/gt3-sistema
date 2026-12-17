@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
 
   const { count, error: e0 } = await admin.from('fluxo_areas').select('id', { count: 'exact', head: true })
   if (e0) return erro(e0.message.includes('fluxo_areas') ? 'As tabelas ainda não existem. Rode sql/matriz-fluxos.sql no Supabase.' : e0.message, 503)
-  if (count) return erro('Já existem dados na Matriz de Fluxos. A importação só roda com o módulo vazio.', 409)
+  if (count) return erro('Já existem dados na Matriz de Decisões. A importação só roda com o módulo vazio.', 409)
 
   const corpo = (await req.json().catch(() => null)) as Obj | null
   const d = (corpo && Object.keys(corpo).length ? corpo : seed) as Obj

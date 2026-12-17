@@ -429,15 +429,15 @@ export default function MatrizFluxosClient() {
   const caminho = F ? (caminhos[F.id] ?? (F.raiz ? [{ id: F.raiz.id }] : [])) : []
   const tituloTopo = view === 'geral' ? 'Visão geral' : F ? F.titulo : 'Nenhum fluxo aberto'
   const kicker = view === 'geral'
-    ? `Matriz de fluxos · ${plural(dados.areas.length, 'área', 'áreas')} · ${plural(dados.grupos.length, 'grupo', 'grupos')} · ${plural(dados.fluxos.length, 'fluxo', 'fluxos')}`
-    : F ? nomeCompleto(F) : 'Matriz de fluxos · GT3'
+    ? `Matriz de decisões · ${plural(dados.areas.length, 'área', 'áreas')} · ${plural(dados.grupos.length, 'grupo', 'grupos')} · ${plural(dados.fluxos.length, 'fluxo', 'fluxos')}`
+    : F ? nomeCompleto(F) : 'Matriz de decisões · GT3'
   const podeDesf = ed && !!F && hc.fid === F.id && hc.p > 0
   const podeRef = ed && !!F && hc.fid === F.id && hc.f > 0
 
   return (
     <div className="mfx">
       <aside className={`lst${view === 'geral' || listaOff ? ' off' : ''}`}>
-        <div className="lh"><small>Na dúvida, procure aqui</small><h2>Matriz de fluxos</h2>
+        <div className="lh"><small>Na dúvida, procure aqui</small><h2>Matriz de decisões</h2>
           <label className="srch">🔍<input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Situação ou documento (ex.: ASO)…" autoComplete="off" /></label></div>
         <div className="lb">{lista.length ? lista : <div className="empty">{dados.fluxos.length ? 'Nenhum fluxo encontrado.' : 'Nenhum fluxo cadastrado ainda.'}</div>}</div>
         {podeEditar && <div className="lf">
