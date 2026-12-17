@@ -234,6 +234,9 @@ export function Card({ r }: { r: Reativacao }) {
   const ativa = estaAtiva(r)
   const urg = ativa ? urgenciaDesig(r.data_reativacao) : null
   const podeEditar = r.criado_por === me || gestao
+  // a observação do designador some assim que o responsável marca "Fiz ajustes" / "Nada a ser feito" na(s) sua(s) frente(s)
+  const minhas = AREA_KEYS.filter(a => r.frentes[a].responsavel_id === me)
+  const obsVisivel = ativa && (minhas.length ? minhas.some(a => r.frentes[a].status === 'pendente') : true)
   const ref = useRef<HTMLElement>(null)
   const destaque = ctx.flashId === r.id
   useEffect(() => { if (destaque) ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }, [destaque])
@@ -272,7 +275,7 @@ export function Card({ r }: { r: Reativacao }) {
       {r.alterou_atividade !== null && (
         <div className={r.alterou_atividade ? 'ativ sim' : 'ativ'}>{rotuloAtividade(r.alterou_atividade)}</div>
       )}
-      {r.obs && (
+      {r.obs && obsVisivel && (
         <div className="obs" title="Clique para copiar" onClick={() => copiar(r.obs as string)}>
           <b>📝 OBSERVAÇÃO DO DESIGNADOR</b>{r.obs}
         </div>
