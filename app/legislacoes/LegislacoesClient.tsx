@@ -177,6 +177,10 @@ export default function LegislacoesClient() {
 
   // ── Computed ────────────────────────────────────────────────────────────────
 
+  // Admin e gestor veem todas no histórico (sem notificação se não foram marcados)
+  const veTodas = ['admin', 'gestor'].includes(papel)
+  useEffect(() => { if (veTodas) setApenasMinhas(false) }, [veTodas])
+
   const canCreate     = true
   const canManageCats = ['gestor', 'admin'].includes(papel)
 
