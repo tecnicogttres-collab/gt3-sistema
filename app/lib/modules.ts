@@ -302,6 +302,14 @@ export const MODULES: Module[] = [
     allowedRoles: ['colaborador', 'trainee', 'gestor', 'admin'],
   },
   {
+    id: 'matriz_fluxos',
+    label: 'Matriz de Fluxos',
+    color: '#2A4F96',
+    path: '/matriz-fluxos',
+    description: 'Guia de decisão para o avaliador: responda SIM ou NÃO e chegue à ação certa',
+    allowedRoles: ['colaborador', 'trainee', 'gestor', 'admin'],
+  },
+  {
     id: 'comparador_comprovantes',
     label: 'Comparador de Comprovantes',
     color: '#4A90D9',
