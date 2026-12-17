@@ -719,6 +719,8 @@ function Modais({ modal, dados, fechar, chamar, abrir, aviso, cur, limparCur, se
   const [destino, setDestino] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const ok = nome.trim().length > 0
+  // aberto pelo "+" de uma área ou grupo: o destino já está definido, não pergunta de novo
+  const contextoFixo = (modal.t === 'fluxo' || (modal.t === 'grupo' && !modal.grupo)) && !!modal.areaId
 
   const seletorArea = <Campo rotulo="Em qual área?"><select className="inp" value={areaId} onChange={e => { setAreaId(e.target.value); setGrupoId('') }}>{dados.areas.map(a => <option key={a.id} value={a.id}>{a.nome}</option>)}</select></Campo>
   const Cancelar = <button key="c" className="btn-sec" onClick={fechar}>Cancelar</button>
@@ -763,8 +765,12 @@ function Modais({ modal, dados, fechar, chamar, abrir, aviso, cur, limparCur, se
       {Cancelar}<button className="btn-pri" disabled={!ok || ocupado} onClick={() => void salvar()}>{area || grupo ? 'Salvar' : 'Criar'}</button></>}>
       <Campo rotulo={modal.t === 'fluxo' ? 'Situação (título do fluxo)' : modal.t === 'grupo' ? 'Nome do grupo' : 'Nome da área'}>
         <input className="inp big" autoFocus value={nome} onChange={e => setNome(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void salvar() }} placeholder={modal.t === 'fluxo' ? 'Ex.: Empresa não tem o documento' : modal.t === 'grupo' ? 'Ex.: Documentos de origem do contratante' : 'Ex.: Documentos'} /></Campo>
-      {(modal.t === 'fluxo' || (modal.t === 'grupo' && dados.areas.length > 1)) && seletorArea}
-      {modal.t === 'fluxo' && <Campo rotulo="Grupo (opcional)"><select className="inp" value={grupoId} onChange={e => setGrupoId(e.target.value)}><option value="">Solto na área</option>{gruposDaArea.map(g => <option key={g.id} value={g.id}>{g.nome}</option>)}</select></Campo>}
+      {contextoFixo
+        ? <p className="ctx">Será criado em: <b>{dados.areas.find(x => x.id === areaId)?.nome}{grupoId ? ' › ' + dados.grupos.find(g => g.id === grupoId)?.nome : ''}</b></p>
+        : <>
+          {(modal.t === 'fluxo' || (modal.t === 'grupo' && !grupo && dados.areas.length > 1) || (grupo && dados.areas.length > 1)) && seletorArea}
+          {modal.t === 'fluxo' && <Campo rotulo="Grupo (opcional)"><select className="inp" value={grupoId} onChange={e => setGrupoId(e.target.value)}><option value="">Solto na área</option>{gruposDaArea.map(g => <option key={g.id} value={g.id}>{g.nome}</option>)}</select></Campo>}
+        </>}
       {(area || grupo) && <div className="chips"><button className="mini" onClick={() => void mover('up')}>↑ Subir</button><button className="mini" onClick={() => void mover('down')}>↓ Descer</button>
         {grupo && <button className="mini" onClick={() => excluir(`Excluir o grupo “${grupo.nome}”?`, "Os fluxos dele não serão apagados: ficam soltos na área.", `?entidade=grupo&id=${grupo.id}`)}>🗑 Excluir grupo</button>}</div>}
     </Janela>
