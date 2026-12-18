@@ -175,12 +175,13 @@ function ModalTexto({ r, area, acao }: { r: Reativacao; area: Area; acao: 'nada'
 
 /* ---------------- card ---------------- */
 function LinhaFrente({ r, area }: { r: Reativacao; area: Area }) {
-  const { me, gestao, nome, tipos, abrirModal, chamar, toast } = useRea()
+  const { me, nome, tipos, abrirModal, chamar, toast } = useRea()
   const f = r.frentes[area]
   const s = ST[chaveStatus(f)]
   const A = AREAS[area]
   const minha = f.responsavel_id === me
-  const trata = (minha || gestao) && !f.nao_aplicavel
+  // só o responsável da frente age nela: ninguém (nem gestor/admin) mexe na frente do outro
+  const trata = minha && !f.nao_aplicavel
   return (
     <div className={`fr${minha ? ' mine' : ''}`}>
       <div className="fa">{A.ic} {A.nome}<small>{minha ? 'Sua frente' : A.sub}</small></div>
@@ -205,6 +206,12 @@ function LinhaFrente({ r, area }: { r: Reativacao; area: Area }) {
           <>
             <button className="btn sm bok" onClick={() => abrirModal(<ModalAjustes r={r} area={area} editando={false} />)}>✔ Fiz ajustes</button>
             <button className="btn sm bnd" onClick={() => abrirModal(<ModalTexto r={r} area={area} acao="nada" />)}>∅ Nada a ser feito</button>
+          </>
+        )}
+        {!trata && !f.nao_aplicavel && f.status === 'pendente' && (
+          <>
+            <button className="btn sm bok" disabled title="Esta frente é de outra pessoa">✔ Fiz ajustes</button>
+            <button className="btn sm bnd" disabled title="Esta frente é de outra pessoa">∅ Nada a ser feito</button>
           </>
         )}
         {trata && f.status !== 'pendente' && (

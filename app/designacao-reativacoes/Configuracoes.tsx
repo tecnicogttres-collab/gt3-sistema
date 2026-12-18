@@ -178,7 +178,7 @@ export default function Configuracoes() {
             </tbody>
           </table>
         </div>
-        <p className="sub" style={{ margin: '10px 0 0' }}>Gestor e admin podem tratar qualquer frente, mesmo sem marcação.</p>
+        <p className="sub" style={{ margin: '10px 0 0' }}>Cada pessoa só trata a frente em que foi designada; gestor e admin trocam o responsável pela edição da reativação.</p>
       </section>
 
       <section className="pnl">
@@ -235,7 +235,7 @@ export default function Configuracoes() {
           <li><b>Não aplicável</b> entra como nada feito por padrão; a caixa na Visão geral permite tirá-lo do cálculo.</li>
           <li><b>Urgência</b>: dias corridos desde a data da reativação, contando o próprio dia como dia 1 (vermelho a partir do dia 3).</li>
           <li><b>Fila</b>: em cada frente, vem primeiro quem foi designado há mais tempo. Quem está de férias ou folga (Calendário de férias) na data não pode ser escolhido e não perde a vez.</li>
-          <li><b>Quem trata</b>: o responsável da frente, gestor ou admin. <b>Quem edita/exclui</b>: quem criou, gestor ou admin.</li>
+          <li><b>Quem trata</b>: somente o responsável daquela frente. <b>Quem edita/exclui</b>: quem criou, gestor ou admin.</li>
         </ul>
       </section>
     </div>

@@ -9,7 +9,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const { id } = await params
   const c = await contexto()
   if (!c) return erro('Não autenticado', 401)
-  const { admin, userId, gestao } = c
+  const { admin, userId } = c
 
   const body = await req.json()
   const area = body.area as Area
@@ -19,7 +19,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const { data: f } = await admin.from('reativacoes_frentes')
     .select('id, responsavel_id, nao_aplicavel, status, obs').eq('reativacao_id', id).eq('area', area).maybeSingle()
   if (!f) return erro('Frente não encontrada', 404)
-  if (!gestao && f.responsavel_id !== userId) return erro('Só o responsável da frente, gestor ou admin', 403)
+  if (f.responsavel_id !== userId) return erro('Só o responsável por esta frente pode mexer nela', 403)
   if (f.nao_aplicavel) return erro('Frente marcada como não aplicável')
 
   const exigido: Record<string, string> = { feito: 'pendente', nada: 'pendente', ajustes: 'feito' }
