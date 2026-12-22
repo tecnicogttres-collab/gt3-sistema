@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { createAdminClient } from '../../../lib/supabase-admin'
 import { getAuthUser } from '../../../lib/api-helpers'
+import { registrarUsoIa } from '../uso-ia/registrar'
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await getAuthUser()
@@ -36,7 +37,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     .single()
 
   if (error) return Response.json({ error: error.message }, { status: 500 })
-  return Response.json({ ...data, minha: data.criado_por === user.id })
+
+  // Falha no registro de uso de IA não desfaz a finalização: a tela avisa.
+  let uso: Awaited<ReturnType<typeof registrarUsoIa>> = {}
+  if (body.finalizada === true) {
+    uso = await registrarUsoIa(admin, data, body.usoIa, user.id)
+    if (uso.erro) console.error('uso de IA:', uso.erro)
+  }
+  return Response.json({ ...data, minha: data.criado_por === user.id, usoIaRegistro: uso.registro, usoIaErro: uso.erro })
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

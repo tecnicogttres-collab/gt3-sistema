@@ -6,6 +6,8 @@ import { baixarEml as emlBaixar, abrirNoOutlook } from '../lib/email-envio'
 import { TEMPLATE_COPIA_PADRAO, aplicarTemplateObs, lerNomeCompleto, nomeParaAssinatura } from '../lib/obs-assinatura'
 import ImportarRetornoModal, { PainelRetornoClaude, type ResultadoImportacao } from './ImportarRetornoModal'
 import type { RetornoClaudeResumo } from './depara'
+import PainelUsoIa, { SeloIa, ContadorIa, type LinhaUsoIa } from './UsoIa'
+import { assinaturaMarcacao, calcularUsoIa, inferirOrigem, passaFiltroIa, ORIGEM_LABEL, type UsoIaDados, type UsoIaRegistro } from '../lib/uso-ia'
 import { situacaoAnalise } from '../lib/workflow-situacao'
 import { useSearchParams } from 'next/navigation'
 
@@ -144,6 +146,7 @@ type AnaliseDados = {
   docsMantidos?: DocKey[]; dataAnaliseAnterior?: string
   /** Textos do último retorno do Claude importado (reprovações sugeridas, orientações, funções). */
   retornoClaude?: RetornoClaudeResumo
+  usoIa?: UsoIaDados
 }
 
 /** Setores genéricos de atuação da empresa prestadora — usado no campo "Setor de atuação". */
@@ -215,7 +218,7 @@ function mesmaEmpresa(a: { empresa: string; cnpj: string }, b: { empresa: string
 }
 
 /** 'config' = Visão geral das Configurações; 'padroes' = Padrões gerais (prazo, assunto, validade...). */
-type View = 'analises' | 'nova' | 'banco' | 'contratantes' | 'itens' | 'textos' | 'config' | 'padroes'
+type View = 'analises' | 'nova' | 'banco' | 'usoia' | 'contratantes' | 'itens' | 'textos' | 'config' | 'padroes'
 type TextosSub = 'hub' | 'aprovacao' | 'apontamento' | 'restricao' | 'reprovacao' | 'assinatura' | 'validade' | 'segmento'
 type BancoAba = 'empresas' | 'relatorio' | 'psico' | 'concessoes'
 
@@ -1288,6 +1291,12 @@ export default function WorkflowProgramasClient() {
   const [bancoQ, setBancoQ] = useState('')
   const [bancoContratante, setBancoContratante] = useState('')
   const [bancoStatus, setBancoStatus] = useState('')
+  const [bancoIa, setBancoIa] = useState('')
+  const [usoIaRegistros, setUsoIaRegistros] = useState<UsoIaRegistro[]>([])
+  // O Banco recalcula centenas de análises a cada troca de aba: guarda o resultado por objeto
+  // de dados (sempre substituído, nunca alterado no lugar) e zera quando o catálogo muda.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const cacheAnalises = useMemo(() => ({ itens: new WeakMap<AnaliseDados, ItemDaAnalise[]>(), situacao: new WeakMap<AnaliseDados, ReturnType<typeof situacaoAnalise>>() }), [catalog])
   const [bancoDe, setBancoDe] = useState('')
   const [bancoAte, setBancoAte] = useState('')
   const [bancoAberto, setBancoAberto] = useState<string | null>(null)
@@ -1353,11 +1362,12 @@ export default function WorkflowProgramasClient() {
   useEffect(() => {
     let alive = true
     async function load() {
-      const [cfgRes, listRes, anexosRes, concessoesRes] = await Promise.all([
+      const [cfgRes, listRes, anexosRes, concessoesRes, usoRes] = await Promise.all([
         fetch('/api/workflow-programas/config').then(r => r.json()).catch(() => ({ dados: null })),
         fetch('/api/workflow-programas').then(r => r.json()).catch(() => []),
         fetch('/api/workflow-programas/anexos').then(r => r.json()).catch(() => []),
         fetch('/api/workflow-programas/concessoes').then(r => r.json()).catch(() => []),
+        fetch('/api/workflow-programas/uso-ia').then(r => r.json()).catch(() => []),
       ])
       if (!alive) return
       let cat: Catalog | null = cfgRes?.dados ?? null
@@ -1382,6 +1392,7 @@ export default function WorkflowProgramasClient() {
       setAnalises(listaAnalises.map(a => ({ ...a, dados: normalizeAnaliseDados(a.dados) })))
       setAnexos(Array.isArray(anexosRes) ? anexosRes : [])
       setConcessoes(Array.isArray(concessoesRes) ? concessoesRes : [])
+      setUsoIaRegistros(Array.isArray(usoRes) ? usoRes : [])
       setLoading(false)
     }
     load()
@@ -1401,7 +1412,7 @@ export default function WorkflowProgramasClient() {
     linkAnaliseFeito.current = linkAnalise
     const t = window.setTimeout(() => {
       if (row.finalizada) {
-        setView('banco'); setBancoAba('empresas'); setBancoQ(''); setBancoContratante(''); setBancoStatus(''); setBancoDe(''); setBancoAte('')
+        setView('banco'); setBancoAba('empresas'); setBancoQ(''); setBancoContratante(''); setBancoStatus(''); setBancoIa(''); setBancoDe(''); setBancoAte('')
         setBancoAberto(row.id)
         window.setTimeout(() => document.querySelector(`[data-analise="${CSS.escape(row.id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120)
       } else {
@@ -1436,6 +1447,11 @@ export default function WorkflowProgramasClient() {
    *  override de texto (textoLink) fica com a primeira contratante (na ordem selecionada)
    *  que define aquele item. */
   function itensDaAnalise(a: AnaliseDados): ItemDaAnalise[] {
+    let itens = cacheAnalises.itens.get(a)
+    if (!itens) cacheAnalises.itens.set(a, itens = calcularItensDaAnalise(a))
+    return itens
+  }
+  function calcularItensDaAnalise(a: AnaliseDados): ItemDaAnalise[] {
     if (!catalog) return []
     const docs = a.documentos?.length ? a.documentos : (['PGR', 'PCMSO'] as DocKey[])
     const map = new Map<string, { item: ChecklistItem; textoLink: string; contratanteIds: string[] }>()
@@ -1808,6 +1824,7 @@ export default function WorkflowProgramasClient() {
       subcontratada: false, empresaContratanteSub: '',
       respostas: {},
       validades: {},
+      usoIa: { ciclo: crypto.randomUUID(), rastreada: true },
     })
     setEmailEditado(false)
     setFocoEmpresa(n => n + 1)
@@ -1903,6 +1920,7 @@ export default function WorkflowProgramasClient() {
       subcontratada: manter.length ? !!antiga.subcontratada : false, empresaContratanteSub: manter.length ? antiga.empresaContratanteSub || '' : '',
       respostas,
       validades,
+      usoIa: { ciclo: crypto.randomUUID(), rastreada: true },
       ...(manter.length ? { docsMantidos: manter, dataAnaliseAnterior: antiga.data || '' } : {}),
     })
     setEmailEditado(false)
@@ -1970,12 +1988,14 @@ export default function WorkflowProgramasClient() {
       return
     }
     const dataFinal = hoje()
-    let row: AnaliseRow
+    const usoIa = calcularUsoIa(draft.usoIa, draft.respostas, itens.map(i => i.id))
+    let row: AnaliseRow & { usoIaRegistro?: UsoIaRegistro; usoIaErro?: string }
     if (draftId) {
       const res = await fetch(`/api/workflow-programas/${draftId}`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ empresa: draft.empresa, cnpj: draft.cnpj, finalizada: true, data_final: dataFinal, dados: draft }),
+        body: JSON.stringify({ empresa: draft.empresa, cnpj: draft.cnpj, finalizada: true, data_final: dataFinal, dados: draft, usoIa }),
       })
+      if (!res.ok) { showToast('Não foi possível finalizar — tente novamente'); return }
       row = await res.json()
       setAnalises(prev => prev.map(a => (a.id === draftId ? row : a)))
     } else {
@@ -1983,22 +2003,27 @@ export default function WorkflowProgramasClient() {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ empresa: draft.empresa, cnpj: draft.cnpj, dados: draft }),
       })
+      if (!res.ok) { showToast('Não foi possível finalizar — tente novamente'); return }
       const created: AnaliseRow = await res.json()
       const res2 = await fetch(`/api/workflow-programas/${created.id}`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ finalizada: true, data_final: dataFinal }),
+        body: JSON.stringify({ finalizada: true, data_final: dataFinal, usoIa }),
       })
+      // O registro já foi criado: guarda o id para uma nova tentativa não duplicar.
+      if (!res2.ok) { setDraftId(created.id); setAnalises(prev => [created, ...prev]); showToast('Não foi possível finalizar — tente novamente'); return }
       row = await res2.json()
       setAnalises(prev => [row, ...prev])
     }
-    showToast('Análise finalizada e enviada ao banco de dados')
+    const registro = row.usoIaRegistro
+    if (registro) setUsoIaRegistros(prev => [...prev.filter(r => r.ciclo !== registro.ciclo), registro])
+    showToast(row.usoIaErro ? 'Análise finalizada, mas o registro de uso de IA falhou' : 'Análise finalizada e enviada ao banco de dados')
     novaAnalise()
     setView('nova')
   }
 
   function limparRespostas() {
     if (!confirm('Limpar todas as respostas desta análise?')) return
-    setDraft(prev => (prev ? { ...prev, respostas: {} } : prev))
+    setDraft(prev => (prev ? { ...prev, respostas: {}, usoIa: { ciclo: prev.usoIa?.ciclo, rastreada: true } } : prev))
     setEmailEditado(false)
   }
 
@@ -2122,11 +2147,14 @@ export default function WorkflowProgramasClient() {
   /** Importar retorno do Claude: entra pelo mesmo caminho da marcação manual (setDraft +
    *  limparRespostasOrfas), então salvar/finalizar seguem iguais. */
   function aplicarRetornoClaude(r: ResultadoImportacao) {
-    setDraft(prev => prev && ({
-      ...prev,
-      respostas: ajustarObsPsicoMarcopolo(limparRespostasOrfas({ ...prev.respostas, ...(r.respostas as Record<string, Resposta>) })),
-      retornoClaude: r.resumo,
-    }))
+    setDraft(prev => {
+      if (!prev) return prev
+      const respostas = ajustarObsPsicoMarcopolo(limparRespostasOrfas({ ...prev.respostas, ...(r.respostas as Record<string, Resposta>) }))
+      // Foto das marcações como ficaram ao colar — base da contagem de ajustes.
+      const itens = { ...prev.usoIa?.itens }
+      Object.keys(r.respostas).forEach(id => { if (respostas[id]) itens[id] = assinaturaMarcacao(respostas[id]) })
+      return { ...prev, respostas, retornoClaude: r.resumo, usoIa: { ...prev.usoIa, coladoEm: r.resumo.importadoEm, itens } }
+    })
     setEmailEditado(false)
     showToast(`${r.preenchidos} ite${r.preenchidos === 1 ? 'm preenchido' : 'ns preenchidos'}, ${r.reprovacoes} reprovaç${r.reprovacoes === 1 ? 'ão' : 'ões'}, ${r.pendentes} pendente(s)`)
     if (r.focoItemId) {
@@ -2216,7 +2244,9 @@ export default function WorkflowProgramasClient() {
   // Situação da análise: função compartilhada com o Assistente GT3 (app/lib/workflow-situacao.ts).
   function statusAnalise(row: AnaliseRow): { t: string; c: 'ok' | 'no' | 'na' | 'acc' | 'default'; k: string } {
     if (!catalog) return { t: 'Em análise', c: 'na', k: 'analise' }
-    return situacaoAnalise(row.dados, catalog.contratantes, catalog.itens)
+    let s = cacheAnalises.situacao.get(row.dados)
+    if (!s) cacheAnalises.situacao.set(row.dados, s = situacaoAnalise(row.dados, catalog.contratantes, catalog.itens))
+    return s
   }
 
   const finalizadas = useMemo(() => analises.filter(a => a.finalizada), [analises])
@@ -2225,6 +2255,25 @@ export default function WorkflowProgramasClient() {
    *  "Empresa contratante" quando a prestadora é marcada como subcontratada. */
   const empresasBanco = useMemo(() => Array.from(new Set(analises.map(a => a.empresa).filter(Boolean))).sort(), [analises])
 
+  const usoPorCiclo = useMemo(() => new Map(usoIaRegistros.map(r => [r.ciclo, r])), [usoIaRegistros])
+  /** Registro da análise atual; sem registro, vale só o indício que houver nos dados. */
+  function usoDaAnalise(a: AnaliseRow): UsoIaRegistro {
+    return usoPorCiclo.get(a.dados.usoIa?.ciclo ?? a.id) ?? {
+      ciclo: a.dados.usoIa?.ciclo ?? a.id, analise_id: a.id, origem: inferirOrigem(a.dados), colado_em: null, itens_alterados: null,
+      finalizado_por_nome: null, finalizado_em: null, data_final: a.data_final || a.dados.data, contratante_ids: a.dados.contratanteIds, retroativo: true,
+    }
+  }
+  /** Painel: todas as linhas gravadas (inclui análises substituídas por reanálise) mais as
+   *  finalizadas que ainda não têm registro. */
+  function linhasUsoIa(): LinhaUsoIa[] {
+    const porId = new Map(analises.map(a => [a.id, a]))
+    const semRegistro = finalizadas.filter(a => !usoPorCiclo.has(a.dados.usoIa?.ciclo ?? a.id)).map(usoDaAnalise)
+    return [...usoIaRegistros.filter(r => porId.has(r.analise_id)), ...semRegistro].map(r => {
+      const criou = porId.get(r.analise_id)?.criado_por_nome
+      return { ...r, avaliador: r.finalizado_por_nome || (criou ? `${criou} (criou)` : 'Sem nome') }
+    })
+  }
+
   const bancoFiltrado = useMemo(() => {
     const q = bancoQ.toLowerCase()
     return finalizadas.filter(a => {
@@ -2232,12 +2281,13 @@ export default function WorkflowProgramasClient() {
       if (q && !((a.empresa || '') + ' ' + (a.cnpj || '')).toLowerCase().includes(q)) return false
       if (bancoContratante && !a.dados.contratanteIds.includes(bancoContratante)) return false
       if (bancoStatus && statusAnalise(a).k !== bancoStatus) return false
+      if (!passaFiltroIa(bancoIa, usoDaAnalise(a))) return false
       if (bancoDe && (d || '') < bancoDe) return false
       if (bancoAte && (d || '') > bancoAte) return false
       return true
     }).sort((x, y) => ((y.data_final || y.dados.data) || '').localeCompare((x.data_final || x.dados.data) || ''))
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [finalizadas, bancoQ, bancoContratante, bancoStatus, bancoDe, bancoAte, catalog])
+  }, [finalizadas, bancoQ, bancoContratante, bancoStatus, bancoDe, bancoAte, catalog, bancoIa, usoPorCiclo])
 
   async function bDel(id: string, nome: string) {
     if (!confirm(`Excluir definitivamente o registro de "${nome || 'sem nome'}"? Todos os dados desta análise serão apagados.`)) return
@@ -2506,14 +2556,16 @@ export default function WorkflowProgramasClient() {
 
   function exportarCsv() {
     const lista = bancoFiltrado
-    const linhas: string[][] = [['Empresa', 'CNPJ', 'Contratante', 'Documentos', 'Data análise', 'Finalizada', 'Item', 'Documento', 'Resultado', 'Observação']]
+    const linhas: string[][] = [['Empresa', 'CNPJ', 'Contratante', 'Documentos', 'Data análise', 'Finalizada', 'Item', 'Documento', 'Resultado', 'Observação', 'Uso de IA', 'Itens ajustados']]
     lista.forEach(a => {
       const nomesC = nomesContratantes(a.dados.contratanteIds)
+      const uso = usoDaAnalise(a)
       itensDaAnalise(a.dados).forEach(i => {
         const r = a.dados.respostas[i.id]
         linhas.push([
           a.empresa, a.cnpj, nomesC, (a.dados.documentos || []).join(' '), fmtD(a.dados.data), fmtD(a.data_final || a.dados.data),
           i.titulo, i.documento, resultadoItem(i, r).label, r?.obs ? htmlToPlainText(r.obs) : '',
+          ORIGEM_LABEL[uso.origem].replace(/^\S+ /, ''), uso.itens_alterados === null ? '' : String(uso.itens_alterados),
         ])
       })
     })
@@ -3490,6 +3542,7 @@ render();
     { k: 'analises', t: 'Em andamento', i: '📋' },
     { k: 'nova', t: 'Nova análise', i: '✚' },
     { k: 'banco', t: 'Banco de dados', i: '🗄️' },
+    ...(['admin', 'gestor'].includes(profile?.papel ?? '') ? [{ k: 'usoia' as View, t: 'Uso de IA', i: '🤖' }] : []),
   ]
   const MENU_CONFIG: { k: View; t: string; i: string }[] = [
     { k: 'config', t: 'Visão geral', i: '🧭' },
@@ -3605,15 +3658,20 @@ render();
         />
       )}
 
+      {view === 'usoia' && (
+        <PainelUsoIa linhas={linhasUsoIa()} contratantes={catalog.contratantes.map(c => ({ id: c.id, nome: nomeC(c) }))} />
+      )}
+
       {view === 'banco' && (
         <VBanco
+          ia={bancoIa} setIa={setBancoIa} usoDaAnalise={usoDaAnalise}
           aba={bancoAba} setAba={setBancoAba} q={bancoQ} setQ={setBancoQ}
           contratante={bancoContratante} setContratante={setBancoContratante}
           status={bancoStatus} setStatus={setBancoStatus} de={bancoDe} setDe={setBancoDe} ate={bancoAte} setAte={setBancoAte}
           aberto={bancoAberto} setAberto={setBancoAberto} itemAberto={bancoItem} setItemAberto={setBancoItem}
           lista={bancoFiltrado} catalog={catalog} nomeC={nomeC} nomesContratantes={nomesContratantes} itensDaAnalise={itensDaAnalise}
           statusAnalise={statusAnalise} relatorioItens={relatorioItens} relatorioPsico={relatorioPsicossocial} psicoStats={psicoStats}
-          onLimparFiltros={() => { setBancoQ(''); setBancoContratante(''); setBancoStatus(''); setBancoDe(''); setBancoAte('') }}
+          onLimparFiltros={() => { setBancoQ(''); setBancoContratante(''); setBancoStatus(''); setBancoIa(''); setBancoDe(''); setBancoAte('') }}
           onDelFiltro={bDelFiltro} onExportCsv={exportarCsv} onGerarRelatorio={abrirRelatorioModal} onDel={bDel} onReabrir={bReabrir}
           totalConcessoesAtivas={concessoes.filter(c => !c.encerrada_em).length}
           concessoesView={
@@ -4117,6 +4175,7 @@ function VAnalise({ draft, draftId, catalog, emailCorpo, emailBuilt, modoReprova
           <Btn onClick={onSalvar}>💾 Salvar rascunho</Btn>
           <Btn variant="danger" onClick={onDescartar}>🗑 Descartar análise</Btn>
           <Btn variant="acc" disabled={!podeFinalizarOuCopiar} onClick={onFinalizar} title={podeFinalizarOuCopiar ? undefined : `Faltam ${semMarcar} item(ns) sem marcação`}>✔ Finalizar análise</Btn>
+          <div style={{ flexBasis: '100%', textAlign: 'right', fontSize: 11.5, color: MU }}>Ao finalizar, confirmo que conferi a análise.</div>
         </div>
       </div>
 
@@ -4606,7 +4665,8 @@ function VAnalise({ draft, draftId, catalog, emailCorpo, emailBuilt, modoReprova
 
 // ─── View: Banco de dados ───────────────────────────────────────────────────
 
-function VBanco({ aba, setAba, q, setQ, contratante, setContratante, status, setStatus, de, setDe, ate, setAte, aberto, setAberto, itemAberto, setItemAberto, lista, catalog, nomeC, nomesContratantes, itensDaAnalise, statusAnalise, relatorioItens, relatorioPsico, psicoStats, onLimparFiltros, onDelFiltro, onExportCsv, onGerarRelatorio, onDel, onReabrir, totalConcessoesAtivas, concessoesView }: {
+function VBanco({ aba, setAba, q, setQ, contratante, setContratante, status, setStatus, de, setDe, ate, setAte, aberto, setAberto, itemAberto, setItemAberto, lista, catalog, nomeC, nomesContratantes, itensDaAnalise, statusAnalise, relatorioItens, relatorioPsico, psicoStats, onLimparFiltros, onDelFiltro, onExportCsv, onGerarRelatorio, onDel, onReabrir, totalConcessoesAtivas, concessoesView, ia, setIa, usoDaAnalise }: {
+  ia: string; setIa: (v: string) => void; usoDaAnalise: (a: AnaliseRow) => UsoIaRegistro
   aba: BancoAba; setAba: (v: BancoAba) => void
   totalConcessoesAtivas: number; concessoesView: React.ReactNode
   q: string; setQ: (v: string) => void; contratante: string; setContratante: (v: string) => void
@@ -4625,6 +4685,9 @@ function VBanco({ aba, setAba, q, setQ, contratante, setContratante, status, set
   // (sextoLabel/sextoValor) muda de "Reprovações geradas" pra "Não aplicável", já que
   // aqui cada empresa conta 1x pelo último status (ver psicoStats).
   const psico = aba === 'psico' ? psicoStats(lista) : null
+  const [limite, setLimite] = useState(50)
+  // A análise aberta (ex.: link do Assistente) precisa estar desenhada, mesmo além do limite.
+  const visiveis = lista.slice(0, Math.max(limite, lista.findIndex(a => a.id === aberto) + 1))
   const { tot, apr, comRestricao, comOrientativo, reprovadas, sextoLabel, sextoValor } = psico
     ? { ...psico, sextoLabel: 'Não aplicável', sextoValor: psico.naoAplicavel }
     : {
@@ -4669,6 +4732,11 @@ function VBanco({ aba, setAba, q, setQ, contratante, setContratante, status, set
               <option value="">Todas</option><option value="aprovada">Aprovadas</option><option value="restricao">Aprovadas com restrição</option><option value="orientativo">Com orientativo</option><option value="reprovada">Reprovadas</option>
             </select>
           </Field>
+          <Field label="Uso de IA">
+            <select style={inputStyle} value={ia} onChange={e => setIa(e.target.value)}>
+              <option value="">Todos</option><option value="claude">Com Claude</option><option value="claude_ajuste">Claude com ajuste</option><option value="claude_sem">Claude sem ajuste</option><option value="manual">Manual</option><option value="nao_identificado">Não identificado</option>
+            </select>
+          </Field>
           <Btn onClick={onLimparFiltros}>Limpar filtros</Btn>
           <Btn variant="gho" onClick={onDelFiltro}>🗑 Excluir os {lista.length} registros filtrados</Btn>
           <div style={{ textAlign: 'right', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
@@ -4693,6 +4761,8 @@ function VBanco({ aba, setAba, q, setQ, contratante, setContratante, status, set
           </div>
         ))}
       </div>
+
+      {aba === 'empresas' && <ContadorIa lista={lista.map(usoDaAnalise)} />}
 
       {aba === 'relatorio' ? (
         (() => {
@@ -4794,11 +4864,11 @@ function VBanco({ aba, setAba, q, setQ, contratante, setContratante, status, set
           <Card>
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                <thead><tr>{['Empresa', 'Contratante', 'Docs', 'Finalizada', 'Conformidade', 'Situação', ''].map(h => (
-                  <th key={h} style={{ fontSize: 11, textTransform: 'uppercase', color: MU, textAlign: 'left', padding: '9px 10px', borderBottom: `1px solid ${LINE}` }}>{h}</th>
+                <thead><tr>{['Empresa', 'Contratante', 'Docs', 'Finalizada', 'Conformidade', 'Situação', 'IA', ''].map(h => (
+                  <th key={h} style={{ fontSize: 11, textTransform: 'uppercase', color: MU, textAlign: h === 'IA' ? 'center' : 'left', padding: '9px 10px', borderBottom: `1px solid ${LINE}` }}>{h}</th>
                 ))}</tr></thead>
                 <tbody>
-                  {lista.map(a => {
+                  {visiveis.map(a => {
                     const s = statusAnalise(a), itens = itensDaAnalise(a.dados)
                     const itensStatus = itens.filter(i => i.tipo !== 'opcoes')
                     const ok = itensStatus.filter(i => a.dados.respostas[i.id]?.status === 'ok').length
@@ -4818,6 +4888,7 @@ function VBanco({ aba, setAba, q, setQ, contratante, setContratante, status, set
                             <span style={{ color: MU, fontSize: 11.5 }}>{ok}{restr ? '+' + restr : ''}/{apl} · {p}%</span>
                           </td>
                           <td style={{ padding: 10, borderBottom: `1px solid ${LINE}` }}><Tag tone={s.c}>{s.t}</Tag></td>
+                          <td style={{ padding: 10, borderBottom: `1px solid ${LINE}`, textAlign: 'center', verticalAlign: 'middle' }}><SeloIa r={usoDaAnalise(a)} /></td>
                           <td style={{ padding: 10, borderBottom: `1px solid ${LINE}`, textAlign: 'right', color: MU, fontSize: 12, whiteSpace: 'nowrap' }}>
                             <button onClick={e => { e.stopPropagation(); onDel(a.id, a.empresa) }} title="Excluir esta empresa do banco"
                               style={{ border: 'none', background: 'none', cursor: 'pointer', color: NO, fontSize: 13, padding: '2px 6px', marginRight: 4 }}>🗑</button>
@@ -4825,7 +4896,8 @@ function VBanco({ aba, setAba, q, setQ, contratante, setContratante, status, set
                           </td>
                         </tr>
                         {open && (
-                          <tr><td colSpan={7} style={{ padding: '6px 4px 12px', borderBottom: `1px solid ${LINE}` }}>
+                          <tr><td colSpan={8} style={{ padding: '6px 4px 12px', borderBottom: `1px solid ${LINE}` }}>
+                            <div style={{ marginBottom: 10 }}><SeloIa r={usoDaAnalise(a)} /></div>
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 10 }}>
                               <div><span style={{ fontSize: 11, color: MU }}>Analista</span><div>{a.dados.responsavel || '—'}</div></div>
                               <div><span style={{ fontSize: 11, color: MU }}>E-mail de destino</span><div>{a.dados.emailDestino || '—'}</div></div>
@@ -4862,6 +4934,12 @@ function VBanco({ aba, setAba, q, setQ, contratante, setContratante, status, set
                 </tbody>
               </table>
             </div>
+            {visiveis.length < lista.length && (
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'center', alignItems: 'center', padding: 12, fontSize: 12.5, color: MU }}>
+                Mostrando {visiveis.length} de {lista.length}
+                <Btn small onClick={() => setLimite(visiveis.length + 50)}>Mostrar mais 50</Btn>
+              </div>
+            )}
           </Card>
         )
       )}
