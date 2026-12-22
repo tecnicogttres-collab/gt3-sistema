@@ -12,7 +12,6 @@ export async function GET(request: NextRequest) {
     .from('profiles').select('papel').eq('id', user.id).single()
   if (!profile) return Response.json({ error: 'Perfil não encontrado' }, { status: 403 })
 
-  const isColabOrTrainee = profile.papel === 'colaborador' || profile.papel === 'trainee'
   const q = new URL(request.url).searchParams.get('q')?.trim() ?? ''
   const escaped = q.replace(/%/g, '\\%').replace(/_/g, '\\_')
 
@@ -25,7 +24,9 @@ export async function GET(request: NextRequest) {
     .order('data', { ascending: false })
     .limit(200)
 
-  if (isColabOrTrainee) query = query.eq('status', 'Validada')
+  // colaborador também vê rascunhos, para registrar os próprios tópicos
+  if (profile.papel === 'trainee') query = query.eq('status', 'Validada')
+  if (profile.papel === 'colaborador') query = query.in('status', ['Validada', 'Rascunho'])
   if (q) query = query.or(`titulo.ilike.%${escaped}%,conteudo.ilike.%${escaped}%`)
 
   const { data, error } = await query

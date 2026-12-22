@@ -22,8 +22,9 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
   if (error || !ata) return Response.json({ error: 'Ata não encontrada' }, { status: 404 })
 
-  const isColabOrTrainee = profile.papel === 'colaborador' || profile.papel === 'trainee'
-  if (isColabOrTrainee && ata.status !== 'Validada') {
+  const bloqueada = (profile.papel === 'trainee' && ata.status !== 'Validada')
+    || (profile.papel === 'colaborador' && ata.status === 'Aguardando Validação')
+  if (bloqueada) {
     return Response.json({ error: 'Sem permissão' }, { status: 403 })
   }
 
@@ -40,11 +41,20 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     .from('profiles').select('papel').eq('id', user.id).single()
   if (!profile) return Response.json({ error: 'Perfil não encontrado' }, { status: 403 })
 
-  if (profile.papel !== 'gestor' && profile.papel !== 'admin') {
+  // colaborador edita a ata enquanto é Rascunho, sem mudar o status; excluir segue gestor/admin
+  const colaborador = profile.papel === 'colaborador'
+  if (!colaborador && profile.papel !== 'gestor' && profile.papel !== 'admin') {
     return Response.json({ error: 'Sem permissão' }, { status: 403 })
   }
 
   const body = await request.json() as Record<string, unknown>
+  if (colaborador) {
+    const { data: atual } = await admin.from('atas').select('status').eq('id', id).single()
+    if (atual?.status !== 'Rascunho' || (body.status !== undefined && body.status !== 'Rascunho')) {
+      return Response.json({ error: 'Sem permissão' }, { status: 403 })
+    }
+    delete body.status
+  }
   const updates: Record<string, unknown> = {}
   const VALID_STATUS = ['Rascunho', 'Aguardando Validação', 'Validada']
 
@@ -74,12 +84,10 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     justValidated = before?.status !== 'Validada'
   }
 
-  const { data, error } = await admin
-    .from('atas')
-    .update(updates)
-    .eq('id', id)
-    .select('*, autor:profiles!autor_id(nome)')
-    .single()
+  let gravacao = admin.from('atas').update(updates).eq('id', id)
+  // se alguém validar no meio do caminho, a edição do colaborador não passa
+  if (colaborador) gravacao = gravacao.eq('status', 'Rascunho')
+  const { data, error } = await gravacao.select('*, autor:profiles!autor_id(nome)').single()
 
   if (error) return Response.json({ error: error.message }, { status: 500 })
 

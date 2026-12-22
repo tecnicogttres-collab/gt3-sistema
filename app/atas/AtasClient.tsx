@@ -6,6 +6,11 @@ import { useUser } from '../components/UserContext'
 import { createClient } from '../lib/supabase'
 import { markAtaNotifVista } from '../components/AppShell'
 import AtaTextoEditor, { type AtaEditorData } from './AtaTextoEditor'
+import AtaRegistros from './AtaRegistros'
+import AtaLeitura, { TextoSegmentado } from './AtaLeitura'
+import AtasPainel from './AtasPainel'
+import ModalTopicos from './ModalTopicos'
+import { levarAcoesAbertas, useBase } from './segmentadoDados'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -107,13 +112,16 @@ export default function AtasClient() {
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<Ata[] | null>(null)
   const [searchLoading, setSearchLoading] = useState(false)
+  const [vista, setVista] = useState<'atas' | 'consulta'>('atas')
+  const [leituraDe, setLeituraDe] = useState<string | null>(null)
+  const [topicosOpen, setTopicosOpen] = useState(false)
+  const { base, recarregar: recarregarBase } = useBase()
   const readingRegistered = useRef<Set<string>>(new Set())
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const ataCache = useRef<Map<string, Ata>>(new Map())
 
   const papel = profile?.papel ?? ''
   const isGestorOrAdmin = papel === 'gestor' || papel === 'admin'
-  const isColabOrTrainee = papel === 'colaborador' || papel === 'trainee'
 
   // ── Fetch list ──────────────────────────────────────────────────────────────
 
@@ -249,7 +257,7 @@ export default function AtasClient() {
     }
   }
 
-  async function handleCreate(form: AtaEditorData) {
+  async function handleCreate(form: AtaEditorData, copiarDe?: string) {
     const res = await fetch('/api/atas', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -257,6 +265,11 @@ export default function AtasClient() {
     })
     if (!res.ok) throw new Error((await res.json()).error ?? 'Erro')
     const nova: Ata = await res.json()
+    if (copiarDe) {
+      // Ata Validada não aceita registros: as ações entram antes de validar (ver AtaTextoEditor)
+      try { await levarAcoesAbertas(copiarDe, nova.id) }
+      catch (e) { alert(`Ata criada, mas as ações abertas não foram copiadas: ${e instanceof Error ? e.message : e}`) }
+    }
     setAtas(prev => [nova, ...prev])
     setShowEditor(false)
     selectAta(nova.id)
@@ -278,7 +291,14 @@ export default function AtasClient() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm('Excluir esta ata?')) return
+    // Os registros saem junto (cascade): a pessoa precisa saber quantos antes de confirmar
+    const { count, error } = await createClient()
+      .from('ata_registros').select('id', { count: 'exact', head: true }).eq('ata_id', id)
+    if (error || count === null) { alert('Não foi possível contar os registros desta ata. Nada foi excluído.'); return }
+    const aviso = count === 0
+      ? 'Excluir esta ata? Ela não tem registros.'
+      : `Excluir esta ata? ${count === 1 ? '1 registro será apagado' : `${count} registros serão apagados`} junto. Não dá para desfazer.`
+    if (!confirm(aviso)) return
     const res = await fetch(`/api/atas/${id}`, { method: 'DELETE' })
     if (!res.ok) return
     ataCache.current.delete(id)
@@ -317,8 +337,22 @@ export default function AtasClient() {
     borderLeft: selectedId === id ? '3px solid #5B8DEF' : '3px solid transparent',
   })
 
+  const abaStyle = (ativa: boolean): React.CSSProperties => ({ padding: '6px 14px', borderRadius: 8, border: '1px solid ' + (ativa ? '#2A4F96' : '#CBD5E0'), background: ativa ? '#2A4F96' : '#fff', color: ativa ? '#fff' : '#475569', fontSize: 13, fontWeight: 600, cursor: 'pointer' })
+
   return (
-    <div style={{ display: 'flex', gap: 0, height: '100%', minHeight: 0 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+    <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexShrink: 0 }}>
+      <button style={abaStyle(vista === 'atas')} onClick={() => setVista('atas')}>Atas</button>
+      <button style={abaStyle(vista === 'consulta')} onClick={() => setVista('consulta')}>Consulta e indicadores</button>
+      {isGestorOrAdmin && <button style={{ ...abaStyle(false), marginLeft: 'auto', borderStyle: 'dashed' }} onClick={() => setTopicosOpen(true)}>+ Novo tópico</button>}
+      {isGestorOrAdmin && <button style={{ ...abaStyle(false), fontSize: 16, padding: '4px 10px' }} title="Configurar tópicos" aria-label="Configurar tópicos" onClick={() => setTopicosOpen(true)}>⚙</button>}
+    </div>
+    {vista === 'consulta' && (
+      <div style={{ flex: 1, minHeight: 0 }}>
+        <AtasPainel base={base} onAbrirAta={id => { setVista('atas'); selectAta(id); router.replace(`/atas?ata=${id}`) }} />
+      </div>
+    )}
+    <div style={{ display: vista === 'atas' ? 'flex' : 'none', gap: 0, flex: 1, minHeight: 0 }}>
 
       {/* ── Tree / Search Sidebar ── */}
       <div style={{
@@ -480,45 +514,57 @@ export default function AtasClient() {
                     {selected.autor && <span style={{ fontSize: 12, color: '#94A3B8' }}>por {selected.autor.nome}</span>}
                   </div>
                 </div>
-                {isGestorOrAdmin && (
+                {(isGestorOrAdmin || (papel === 'colaborador' && selected.status === 'Rascunho')) && (
                   <div style={{ display: 'flex', gap: 8, flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                    <select
+                    {isGestorOrAdmin && <select
                       value={selected.status}
                       onChange={e => handleStatusChange(e.target.value)}
                       style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #CBD5E0', fontSize: 12, cursor: 'pointer', color: '#334155' }}
                     >
                       {STATUS_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
-                    </select>
-                    <button onClick={() => setCopyingAta(selected)} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid #10B981', background: '#fff', color: '#10B981', fontSize: 13, cursor: 'pointer' }} title="Criar nova ata usando esta como base">
+                    </select>}
+                    {isGestorOrAdmin && <button onClick={() => setCopyingAta(selected)} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid #10B981', background: '#fff', color: '#10B981', fontSize: 13, cursor: 'pointer' }} title="Criar nova ata usando esta como base">
                       ⊕ Nova a partir desta
-                    </button>
+                    </button>}
                     <button onClick={() => { setEditingAta(selected) }} style={{ padding: '6px 16px', borderRadius: 8, border: '1px solid #5B8DEF', background: '#fff', color: '#5B8DEF', fontSize: 13, cursor: 'pointer' }}>
                       Editar
                     </button>
-                    <button onClick={() => handleDelete(selected.id)} style={{ padding: '6px 16px', borderRadius: 8, border: '1px solid #EF4444', background: '#fff', color: '#EF4444', fontSize: 13, cursor: 'pointer' }}>
+                    {isGestorOrAdmin && <button onClick={() => handleDelete(selected.id)} style={{ padding: '6px 16px', borderRadius: 8, border: '1px solid #EF4444', background: '#fff', color: '#EF4444', fontSize: 13, cursor: 'pointer' }}>
                       Excluir
-                    </button>
+                    </button>}
                   </div>
                 )}
               </div>
             </div>
 
             <div style={{ flex: 1, overflowY: 'auto', padding: '24px 20px', background: '#F0F3F9' }}>
-              {selected.conteudo ? (
-                <div style={{ maxWidth: 880, margin: '0 auto', background: '#fff', borderRadius: 14, border: '1px solid rgba(42,79,150,0.10)', boxShadow: '0 4px 20px rgba(42,79,150,0.08)', padding: '36px 44px', borderTop: '3px solid #2A4F96' }}>
-                  {isHtml(selected.conteudo) ? (
-                    <div
-                      className="ata-view-content"
-                      dangerouslySetInnerHTML={{ __html: selected.conteudo }}
-                    />
-                  ) : (
-                    <div style={{ whiteSpace: 'pre-wrap', fontSize: 14, color: '#1a1f2e', lineHeight: 1.75, wordBreak: 'break-word' }}>
-                      {selected.conteudo}
-                    </div>
-                  )}
+              {(() => {
+                if (!profile?.id) return null
+                const validada = selected.status === 'Validada'
+                const preenche = !validada && (isGestorOrAdmin || (papel === 'colaborador' && selected.status === 'Rascunho'))
+                const lendo = !preenche || leituraDe === selected.id
+                return (
+                  <>
+                    {preenche && (
+                      <div style={{ maxWidth: 880, margin: '0 auto 14px', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                        <button style={abaStyle(!lendo)} onClick={() => setLeituraDe(null)}>Preencher</button>
+                        <button style={abaStyle(lendo)} onClick={() => setLeituraDe(selected.id)}>Visualizar leitura</button>
+                      </div>
+                    )}
+                    {lendo ? (
+                      <AtaLeitura key={selected.id + selected.status} ataId={selected.id} base={base} userId={profile.id} papel={papel} validada={validada} />
+                    ) : (
+                      <AtaRegistros key={selected.id + selected.status} ataId={selected.id} status={selected.status} base={base} userId={profile.id} papel={papel} onGerirTopicos={() => setTopicosOpen(true)} />
+                    )}
+                  </>
+                )
+              })()}
+              {!selected.conteudo ? null : isHtml(selected.conteudo) ? (
+                <div style={{ maxWidth: 880, margin: '0 auto', background: '#fff', borderRadius: 14, border: '1.5px solid #C3CEE3', boxShadow: '0 4px 20px rgba(42,79,150,0.08)', padding: '36px 44px', borderTop: '3px solid #2A4F96' }}>
+                  <div className="ata-view-content" dangerouslySetInnerHTML={{ __html: selected.conteudo }} />
                 </div>
               ) : (
-                <p style={{ color: '#94A3B8', fontSize: 14, padding: 24 }}>Sem conteúdo registrado.</p>
+                <TextoSegmentado texto={selected.conteudo} />
               )}
             </div>
             <style>{`
@@ -585,7 +631,7 @@ export default function AtasClient() {
 
       {showEditor && (
         <AtaTextoEditor
-          onSave={handleCreate}
+          onSave={form => handleCreate(form)}
           onClose={() => setShowEditor(false)}
         />
       )}
@@ -598,6 +644,7 @@ export default function AtasClient() {
             conteudo: editingAta.conteudo,
           }}
           onSave={handleEdit}
+          semStatus={!isGestorOrAdmin}
           onClose={() => setEditingAta(null)}
         />
       )}
@@ -607,12 +654,15 @@ export default function AtasClient() {
             titulo: copyingAta.titulo ? `${copyingAta.titulo} (cópia)` : '',
             data: new Date().toISOString().slice(0, 10),
             status: 'Rascunho',
-            conteudo: copyingAta.conteudo,
+            conteudo: '',
           }}
-          onSave={async (form) => { await handleCreate(form); setCopyingAta(null) }}
+          onSave={async (form) => { await handleCreate(form, copyingAta.id); setCopyingAta(null) }}
+          copia
           onClose={() => setCopyingAta(null)}
         />
       )}
+    </div>
+    {topicosOpen && <ModalTopicos base={base} onChange={recarregarBase} onClose={() => setTopicosOpen(false)} />}
     </div>
   )
 }
