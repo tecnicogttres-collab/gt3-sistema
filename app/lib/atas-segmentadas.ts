@@ -19,12 +19,12 @@ export type Registro = {
   topico_fixo_id: string | null
   nome_fixo: string | null
   autor_id: string | null
-  quem_trouxe_id: string | null
-  tipo: (typeof TIPOS)[number]
-  contratante_id: string | null
+  quem_trouxe_ids: string[]
+  tipos: (typeof TIPOS)[number][]
+  contratante_ids: string[]
   texto: string
   sem_novidade: boolean
-  responsavel_id: string | null
+  responsavel_ids: string[]
   prazo: string | null
   destino: (typeof DESTINOS)[number] | null
   concluida: boolean
@@ -34,10 +34,46 @@ export type Registro = {
   editado_em?: string | null
 }
 
+/** Linha do banco: antes de sql/atas-multiplas.sql só existem as colunas de escolha única. */
+export function normalizarRegistro<T>(linha: Record<string, unknown>): T {
+  const lista = (varios: unknown, um: unknown) =>
+    Array.isArray(varios) && varios.length ? varios : um ? [um] : []
+  return {
+    ...linha,
+    tipos: lista(linha.tipos, linha.tipo),
+    quem_trouxe_ids: lista(linha.quem_trouxe_ids, linha.quem_trouxe_id),
+    contratante_ids: lista(linha.contratante_ids, linha.contratante_id),
+    responsavel_ids: lista(linha.responsavel_ids, linha.responsavel_id),
+  } as T
+}
+
+/** Nomes das escolhas, juntos para exibir. */
+export function nomes(lista: Opcao[], ids: string[]): string {
+  return ids.map(id => lista.find(o => o.id === id)?.nome).filter(Boolean).join(', ')
+}
+
+/** Marca todas as opções em uso (sem desligados); se já estavam todas, desmarca tudo. */
+export function alternarTodos(lista: Opcao[], ids: string[]): string[] {
+  const emUso = lista.filter(o => o.ativo !== false).map(o => o.id)
+  return emUso.every(id => ids.includes(id)) ? [] : [...new Set([...ids, ...emUso])]
+}
+
+export function todosMarcados(lista: Opcao[], ids: string[]): boolean {
+  const emUso = lista.filter(o => o.ativo !== false)
+  return emUso.length > 1 && emUso.every(o => ids.includes(o.id))
+}
+
+/** Versão curta para caber numa linha: "Todos (12)" ou "A, B e mais 5". */
+export function resumo(lista: Opcao[], ids: string[]): string {
+  const achados = ids.map(id => lista.find(o => o.id === id)?.nome).filter(Boolean)
+  if (todosMarcados(lista, ids)) return `Todos (${achados.length})`
+  return achados.length > 3 ? `${achados.slice(0, 2).join(', ')} e mais ${achados.length - 2}` : achados.join(', ')
+}
+
 export type Situacao = '' | 'Aberta' | 'Atrasada' | 'Concluída'
 
 export function situacao(r: Registro, hoje: string): Situacao {
-  if (r.tipo !== 'Ação') return ''
+  if (!r.tipos.includes('Ação')) return ''
   if (r.concluida) return 'Concluída'
   return r.prazo && r.prazo < hoje ? 'Atrasada' : 'Aberta'
 }

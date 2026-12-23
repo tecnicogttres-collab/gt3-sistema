@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '../lib/supabase'
-import { DESTINOS, TIPOS, atasAteVoltar, dataBr, paraEscolha, hojeIso, situacao, type Registro } from '../lib/atas-segmentadas'
+import { DESTINOS, TIPOS, atasAteVoltar, alternarTodos, dataBr, nomes, resumo, todosMarcados, hojeIso, situacao, type Registro } from '../lib/atas-segmentadas'
 import ChipAutor from './ChipAutor'
+import MultiEscolha from './MultiEscolha'
 import { lerHistoricoFixos, lerRegistrosDaAta, type Base } from './segmentadoDados'
 
 const inp: React.CSSProperties = { width: '100%', padding: '7px 10px', border: '1px solid #CBD5E0', borderRadius: 8, fontSize: 13, fontFamily: 'inherit', boxSizing: 'border-box', background: '#fff', color: '#1A2340' }
@@ -13,7 +14,26 @@ const btnPri: React.CSSProperties = { ...btn, border: 'none', background: '#2A4F
 const h3: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: '#2A4F96', textTransform: 'uppercase', letterSpacing: '.08em', margin: '0 0 10px' }
 const card: React.CSSProperties = { background: '#fff', borderRadius: 14, border: '1px solid rgba(42,79,150,0.10)', padding: '18px 20px', marginBottom: 16 }
 
-const VAZIO = { texto: '', tipo: 'Informe' as Registro['tipo'], quem: '', contratante: '', responsavel: '', prazo: '', destino: 'Resolvemos' as NonNullable<Registro['destino']> }
+const VAZIO = { texto: '', tipos: [] as Registro['tipos'], quem: [] as string[], contratantes: [] as string[], responsaveis: [] as string[], prazo: '', destino: 'Resolvemos' as NonNullable<Registro['destino']> }
+
+type Form = typeof VAZIO
+
+const EH_CONTRATANTES = /^contratantes?$/i
+
+/** Colunas gravadas a partir do que foi preenchido (responsável e prazo só valem em ação). */
+function camposDe(v: Form) {
+  const acao = v.tipos.includes('Ação')
+  return {
+    // nenhum tipo marcado vale como Informe; a ordem segue a da lista
+    tipos: v.tipos.length ? TIPOS.filter(t => v.tipos.includes(t)) : ['Informe'],
+    texto: v.texto.trim(),
+    quem_trouxe_ids: v.quem,
+    contratante_ids: v.contratantes,
+    responsavel_ids: acao ? v.responsaveis : [],
+    prazo: acao ? v.prazo || null : null,
+    destino: acao ? v.destino : null,
+  }
+}
 
 export default function AtaRegistros({ ataId, status, base, userId, papel, onGerirTopicos }: {
   ataId: string
@@ -28,7 +48,8 @@ export default function AtaRegistros({ ataId, status, base, userId, papel, onGer
   const [categoriaId, setCategoriaId] = useState('')
   const [form, setForm] = useState(VAZIO)
   const [editando, setEditando] = useState<string | null>(null)
-  const [updates, setUpdates] = useState<Record<string, string>>({})
+  // o que está sendo preenchido em cada tópico fixo
+  const [updates, setUpdates] = useState<Record<string, Form>>({})
 
   const [historico, setHistorico] = useState<Awaited<ReturnType<typeof lerHistoricoFixos>> | null>(null)
   const [incluidos, setIncluidos] = useState<string[]>([])
@@ -58,13 +79,16 @@ export default function AtaRegistros({ ataId, status, base, userId, papel, onGer
   const catAtual = categorias.find(c => c.id === categoriaId) ?? categorias[0]
 
   // no tópico "Contratantes" é obrigatório dizer qual
-  const pedeContratante = /^contratantes?$/i.test((editando ? base.categorias.find(c => c.id === categoriaId) : catAtual)?.nome.trim() ?? '')
-  const faltaContratante = pedeContratante && !form.contratante
+  const pedeContratante = EH_CONTRATANTES.test((editando ? base.categorias.find(c => c.id === categoriaId) : catAtual)?.nome.trim() ?? '')
+  const faltaContratante = pedeContratante && !form.contratantes.length
 
   /** Executa a gravação e recarrega; devolve true se deu certo. */
   async function gravar(op: PromiseLike<{ error: { message: string } | null; data: unknown[] | null }>) {
     const { error, data } = await op
-    if (error) { setErro(error.message); return false }
+    if (error) {
+      setErro(/_ids|tipos/.test(error.message) ? 'As múltiplas escolhas precisam do SQL sql/atas-multiplas.sql no banco.' : error.message)
+      return false
+    }
     if (!data?.length) { setErro('Sem permissão para essa alteração.'); return false }
     await carregar()
     return true
@@ -74,17 +98,10 @@ export default function AtaRegistros({ ataId, status, base, userId, papel, onGer
 
   async function salvarRegistro() {
     if (!catAtual || !form.texto.trim() || faltaContratante) return
-    const acao = form.tipo === 'Ação'
     const campos = {
       // ao editar, a categoria só muda se a pessoa escolher outra
       categoria_id: editando ? categoriaId : catAtual.id,
-      tipo: form.tipo,
-      texto: form.texto.trim(),
-      quem_trouxe_id: form.quem || null,
-      contratante_id: form.contratante || null,
-      responsavel_id: acao ? form.responsavel || null : null,
-      prazo: acao ? form.prazo || null : null,
-      destino: acao ? form.destino : null,
+      ...camposDe(form),
     }
     const ok = await gravar(editando
       ? tabela().update(campos).eq('id', editando).select('id')
@@ -96,7 +113,14 @@ export default function AtaRegistros({ ataId, status, base, userId, papel, onGer
     setEditando(r.id)
     setTimeout(() => document.getElementById('ata-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
     setCategoriaId(r.categoria_id)
-    setForm({ texto: r.texto, tipo: r.tipo, quem: r.quem_trouxe_id ?? '', contratante: r.contratante_id ?? '', responsavel: r.responsavel_id ?? '', prazo: r.prazo ?? '', destino: r.destino ?? 'Resolvemos' })
+    // ids de quem já não existe ficam de fora ao regravar
+    const existem = (ids: string[], lista: { id: string }[]) => ids.filter(id => lista.some(o => o.id === id))
+    setForm({
+      texto: r.texto, tipos: r.tipos, prazo: r.prazo ?? '', destino: r.destino ?? 'Resolvemos',
+      quem: existem(r.quem_trouxe_ids, base.pessoas),
+      contratantes: existem(r.contratante_ids, base.contratantes),
+      responsaveis: existem(r.responsavel_ids, base.pessoas),
+    })
   }
 
   async function excluir(r: Registro) {
@@ -104,24 +128,31 @@ export default function AtaRegistros({ ataId, status, base, userId, papel, onGer
     await gravar(tabela().delete().eq('id', r.id).select('id'))
   }
 
-  async function lancarFixo(fixoId: string, categoria: string, nomeFixo: string, semNovidade: boolean) {
-    const texto = semNovidade ? 'Sem novidade' : (updates[fixoId] ?? '').trim()
-    if (!texto) return
-    const antigo = registros.find(r => r.topico_fixo_id === fixoId && r.sem_novidade)
+  const rascunho = (fixoId: string) => updates[fixoId] ?? VAZIO
+  const mudarRascunho = (fixoId: string, p: Partial<Form>) => setUpdates(u => ({ ...u, [fixoId]: { ...(u[fixoId] ?? VAZIO), ...p } }))
+  const faltaNoFixo = (f: Base['fixos'][number]) =>
+    EH_CONTRATANTES.test(base.categorias.find(c => c.id === f.categoria_id)?.nome.trim() ?? '') && !rascunho(f.id).contratantes.length
+
+  async function lancarFixo(f: Base['fixos'][number], semNovidade: boolean) {
+    const v = semNovidade ? { ...VAZIO, texto: 'Sem novidade' } : rascunho(f.id)
+    if (!v.texto.trim() || (!semNovidade && faltaNoFixo(f))) return
+    const antigo = registros.find(r => r.topico_fixo_id === f.id && r.sem_novidade)
     if (antigo && semNovidade) return
+    const campos = camposDe(v)
     // uma atualização de verdade substitui o "Sem novidade" (mesmo lançado por outra pessoa)
     const ok = await gravar(antigo
-      ? tabela().update({ texto, sem_novidade: false }).eq('id', antigo.id).select('id')
+      ? tabela().update({ ...campos, sem_novidade: false }).eq('id', antigo.id).select('id')
       : tabela().insert({
-        ata_id: ataId, categoria_id: categoria, topico_fixo_id: fixoId, nome_fixo: nomeFixo,
-        autor_id: userId, texto, sem_novidade: semNovidade,
+        ...campos, ata_id: ataId, categoria_id: f.categoria_id, topico_fixo_id: f.id, nome_fixo: f.nome,
+        autor_id: userId, sem_novidade: semNovidade,
       }).select('id'))
-    if (ok) setUpdates(u => ({ ...u, [fixoId]: '' }))
+    if (ok && !semNovidade) setUpdates(u => ({ ...u, [f.id]: VAZIO }))
   }
 
   const linha = (r: Registro) => {
     const sit = situacao(r, hojeIso())
-    const podeConcluir = r.tipo === 'Ação' && (podeIncluir || gestor || (validada && r.responsavel_id === userId))
+    const ehAcao = r.tipos.includes('Ação')
+    const podeConcluir = ehAcao && (podeIncluir || gestor || (validada && r.responsavel_ids.includes(userId)))
     return (
       <div key={r.id} style={{ borderLeft: `3px solid ${sit === 'Atrasada' ? '#EF4444' : '#2A4F96'}`, background: sit === 'Atrasada' ? '#FEF2F2' : '#F8FAFC', borderRadius: 8, padding: '8px 12px', marginBottom: 6, fontSize: 13.5 }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
@@ -138,12 +169,12 @@ export default function AtaRegistros({ ataId, status, base, userId, papel, onGer
           )}
           {!r.sem_novidade && (
             <>
-            {!r.topico_fixo_id && <b>{r.tipo}</b>}
-            {r.contratante_id && <span>{nome(base.contratantes, r.contratante_id)}</span>}
-            {r.quem_trouxe_id && <span>Trouxe: {nome(base.pessoas, r.quem_trouxe_id)}</span>}
-            {r.tipo === 'Ação' && (
+            <b>{r.tipos.join(' · ')}</b>
+            {r.contratante_ids.length > 0 && <span title={nomes(base.contratantes, r.contratante_ids)}>{resumo(base.contratantes, r.contratante_ids)}</span>}
+            {r.quem_trouxe_ids.length > 0 && <span title={nomes(base.pessoas, r.quem_trouxe_ids)}>Trouxe: {resumo(base.pessoas, r.quem_trouxe_ids)}</span>}
+            {ehAcao && (
               <>
-                <span>{nome(base.pessoas, r.responsavel_id) || 'sem responsável'} · {r.prazo ? dataBr(r.prazo) : 'sem prazo'} · {r.destino}</span>
+                <span>{resumo(base.pessoas, r.responsavel_ids) || 'sem responsável'} · {r.prazo ? dataBr(r.prazo) : 'sem prazo'} · {r.destino}</span>
                 <label style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                   <input type="checkbox" checked={r.concluida} disabled={!podeConcluir}
                     onChange={e => void gravar(tabela().update({ concluida: e.target.checked }).eq('id', r.id).select('id'))} />
@@ -167,12 +198,29 @@ export default function AtaRegistros({ ataId, status, base, userId, papel, onGer
   const foraDestaAta = podeIncluir
     ? base.fixos.filter(f => f.ativo && !temRegistro(f.id) && !incluidos.includes(f.id) && faltam(f) > 0) : []
   const livres = registros.filter(r => !r.topico_fixo_id)
-  const select = (valor: string, onChange: (v: string) => void, vazio: string, lista: { id: string; nome: string }[]) => (
-    <select value={valor} onChange={e => onChange(e.target.value)} style={inp}>
-      <option value="">{vazio}</option>
-      {lista.map(i => <option key={i.id} value={i.id}>{i.nome}</option>)}
-    </select>
+  // campos usados tanto no formulário geral quanto em cada tópico fixo
+  const grade: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }
+  const pessoasPara = (marcadas: string[]) => base.pessoas.filter(p => p.ativo !== false || marcadas.includes(p.id))
+  const camposTipo = (v: Form, mudar: (p: Partial<Form>) => void, contratante: string | null) => (
+    <div style={{ ...grade, marginBottom: 8 }}>
+      <MultiEscolha rotulo="Tipo" vazio="Informe" opcoes={TIPOS.map(t => ({ id: t, nome: t }))} valor={v.tipos}
+        onChange={t => mudar({ tipos: t as Registro['tipos'] })} />
+      <MultiEscolha comTodos rotulo="Quem trouxe" vazio="Não informado" opcoes={pessoasPara(v.quem)} valor={v.quem} onChange={quem => mudar({ quem })} />
+      {contratante !== null && <MultiEscolha comTodos rotulo="Contratante" vazio={contratante} opcoes={base.contratantes} valor={v.contratantes} onChange={c => mudar({ contratantes: c })} />}
+    </div>
   )
+  const camposAcao = (v: Form, mudar: (p: Partial<Form>) => void) => v.tipos.includes('Ação') && (
+    <div style={{ ...grade, marginTop: 8 }}>
+      <MultiEscolha rotulo="Responsável" vazio="Não informado" opcoes={pessoasPara(v.responsaveis)} valor={v.responsaveis} onChange={r => mudar({ responsaveis: r })} />
+      <label style={lbl}>Prazo<input type="date" value={v.prazo} onChange={e => mudar({ prazo: e.target.value })} style={inp} /></label>
+      <label style={lbl}>Está na nossa mão?
+        <select value={v.destino} onChange={e => mudar({ destino: e.target.value as NonNullable<Registro['destino']> })} style={inp}>
+          {DESTINOS.map(d => <option key={d}>{d}</option>)}
+        </select>
+      </label>
+    </div>
+  )
+  const mudarForm = (p: Partial<Form>) => setForm(f => ({ ...f, ...p }))
 
   return (
     <div style={{ maxWidth: 880, margin: '0 auto' }}>
@@ -186,13 +234,17 @@ export default function AtaRegistros({ ataId, status, base, userId, papel, onGer
               <div style={{ fontWeight: 700, fontSize: 13.5, color: '#1A2340', marginBottom: 6 }}>{f.nome}</div>
               {registros.filter(r => r.topico_fixo_id === f.id).map(linha)}
               {podeIncluir && f.ativo && (
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <input style={inp} placeholder="Atualização desta reunião" value={updates[f.id] ?? ''}
-                    onChange={e => setUpdates(u => ({ ...u, [f.id]: e.target.value }))}
-                    onKeyDown={e => { if (e.key === 'Enter') void lancarFixo(f.id, f.categoria_id, f.nome, false) }} />
-                  <button style={btnPri} onClick={() => void lancarFixo(f.id, f.categoria_id, f.nome, false)}>Registrar</button>
-                  <button style={{ ...btn, whiteSpace: 'nowrap' }} onClick={() => void lancarFixo(f.id, f.categoria_id, f.nome, true)}>Sem novidade</button>
-                </div>
+                <>
+                  {camposTipo(rascunho(f.id), p => mudarRascunho(f.id, p), faltaNoFixo(f) ? 'Qual contratante?' : 'Nenhum')}
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input style={inp} placeholder="Atualização desta reunião" value={rascunho(f.id).texto}
+                      onChange={e => mudarRascunho(f.id, { texto: e.target.value })}
+                      onKeyDown={e => { if (e.key === 'Enter') void lancarFixo(f, false) }} />
+                    <button style={{ ...btnPri, opacity: faltaNoFixo(f) ? 0.6 : 1 }} disabled={faltaNoFixo(f)} onClick={() => void lancarFixo(f, false)}>Registrar</button>
+                    <button style={{ ...btn, whiteSpace: 'nowrap' }} onClick={() => void lancarFixo(f, true)}>Sem novidade</button>
+                  </div>
+                  {camposAcao(rascunho(f.id), p => mudarRascunho(f.id, p))}
+                </>
               )}
             </div>
           ))}
@@ -236,46 +288,33 @@ export default function AtaRegistros({ ataId, status, base, userId, papel, onGer
               </div>
               {pedeContratante && (
                 <div style={{ border: '1.5px solid #C3CEE3', borderRadius: 10, padding: '10px 12px', marginBottom: 10, background: '#F8FAFC' }}>
-                  {form.contratante ? (
-                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 13.5 }}>
-                      <span>Contratante: <b>{nome(base.contratantes, form.contratante)}</b></span>
-                      <button style={{ ...btn, padding: '2px 10px' }} onClick={() => setForm(f => ({ ...f, contratante: '' }))}>Trocar</button>
-                    </div>
-                  ) : (
-                    <>
-                      <div style={{ fontWeight: 700, fontSize: 13.5, color: '#2A4F96', marginBottom: 8 }}>Qual contratante?</div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 180, overflowY: 'auto' }}>
-                        {base.contratantes.map(c => (
-                          <button key={c.id} style={{ ...btn, fontWeight: 500 }} onClick={() => setForm(f => ({ ...f, contratante: c.id }))}>{c.nome}</button>
-                        ))}
-                      </div>
-                    </>
-                  )}
+                  <div style={{ fontWeight: 700, fontSize: 13.5, color: '#2A4F96', marginBottom: 8 }}>Qual contratante? <span style={{ fontWeight: 400, color: '#64748B' }}>(pode marcar mais de um)</span></div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 180, overflowY: 'auto' }}>
+                    {base.contratantes.length > 1 && (
+                      <label style={{ ...btn, fontWeight: 700, display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <input type="checkbox" checked={todosMarcados(base.contratantes, form.contratantes)}
+                          onChange={() => mudarForm({ contratantes: alternarTodos(base.contratantes, form.contratantes) })} />
+                        Todos
+                      </label>
+                    )}
+                    {base.contratantes.map(c => {
+                      const marcado = form.contratantes.includes(c.id)
+                      return (
+                        <label key={c.id} style={{ ...btn, fontWeight: 500, display: 'flex', gap: 6, alignItems: 'center', ...(marcado ? { border: '1px solid #2A4F96', background: '#EEF2FB' } : {}) }}>
+                          <input type="checkbox" checked={marcado}
+                            onChange={() => mudarForm({ contratantes: marcado ? form.contratantes.filter(id => id !== c.id) : [...form.contratantes, c.id] })} />
+                          {c.nome}
+                        </label>
+                      )
+                    })}
+                  </div>
                 </div>
               )}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8, marginBottom: 8 }}>
-                <label style={lbl}>Tipo
-                  <select value={form.tipo} onChange={e => setForm(f => ({ ...f, tipo: e.target.value as Registro['tipo'] }))} style={inp}>
-                    {TIPOS.map(t => <option key={t}>{t}</option>)}
-                  </select>
-                </label>
-                <label style={lbl}>Quem trouxe{select(form.quem, v => setForm(f => ({ ...f, quem: v })), 'Não informado', paraEscolha(base.pessoas, form.quem))}</label>
-                {!pedeContratante && <label style={lbl}>Contratante{select(form.contratante, v => setForm(f => ({ ...f, contratante: v })), 'Nenhum', base.contratantes)}</label>}
-              </div>
+              {camposTipo(form, mudarForm, pedeContratante ? null : 'Nenhum')}
               <label style={lbl}>{catAtual?.nome === 'Reconhecimento' ? 'Quem elogiou, o quê e para quem' : 'O que foi dito'}
                 <textarea rows={3} value={form.texto} onChange={e => setForm(f => ({ ...f, texto: e.target.value }))} style={{ ...inp, resize: 'vertical', fontWeight: 400 }} />
               </label>
-              {form.tipo === 'Ação' && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8, marginTop: 8 }}>
-                  <label style={lbl}>Responsável{select(form.responsavel, v => setForm(f => ({ ...f, responsavel: v })), 'Não informado', paraEscolha(base.pessoas, form.responsavel))}</label>
-                  <label style={lbl}>Prazo<input type="date" value={form.prazo} onChange={e => setForm(f => ({ ...f, prazo: e.target.value }))} style={inp} /></label>
-                  <label style={lbl}>Está na nossa mão?
-                    <select value={form.destino} onChange={e => setForm(f => ({ ...f, destino: e.target.value as NonNullable<Registro['destino']> }))} style={inp}>
-                      {DESTINOS.map(d => <option key={d}>{d}</option>)}
-                    </select>
-                  </label>
-                </div>
-              )}
+              {camposAcao(form, mudarForm)}
               <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
                 <button style={{ ...btnPri, padding: '8px 16px', opacity: form.texto.trim() && !faltaContratante ? 1 : 0.6 }} disabled={!form.texto.trim() || faltaContratante} onClick={() => void salvarRegistro()}>
                   {editando ? 'Salvar alteração' : 'Adicionar à ata'}

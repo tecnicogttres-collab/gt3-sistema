@@ -3,7 +3,7 @@
 // Acesso direto ao Supabase com a sessão do usuário: quem decide o que pode é o RLS.
 import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '../lib/supabase'
-import type { Categoria, Opcao, Registro, TopicoFixo } from '../lib/atas-segmentadas'
+import { normalizarRegistro, type Categoria, type Opcao, type Registro, type TopicoFixo } from '../lib/atas-segmentadas'
 
 export type Base = {
   categorias: Categoria[]
@@ -40,7 +40,7 @@ export async function lerRegistrosDaAta(ataId: string): Promise<Registro[]> {
   const { data, error } = await createClient()
     .from('ata_registros').select('*').eq('ata_id', ataId).order('criado_em')
   if (error) throw new Error(error.message)
-  return (data ?? []) as Registro[]
+  return (data ?? []).map(l => normalizarRegistro<Registro>(l))
 }
 
 /** Atas em ordem cronológica e, por tópico fixo, em quais delas ele teve registro. */
@@ -72,7 +72,7 @@ export async function lerTodosRegistros(): Promise<RegistroComAta[]> {
       .from('ata_registros').select('*, ata:atas(data, titulo)')
       .order('criado_em').order('id').range(de, de + 999)
     if (error) throw new Error(error.message)
-    todos.push(...((data ?? []) as RegistroComAta[]))
+    todos.push(...(data ?? []).map(l => normalizarRegistro<RegistroComAta>(l)))
     if (!data || data.length < 1000) return todos
   }
 }
@@ -103,7 +103,7 @@ export async function criarTopico(nome: string, fixo: boolean, categorias: Categ
 
 /** "Nova a partir desta": leva as ações ainda abertas para a ata nova. */
 export async function levarAcoesAbertas(deAtaId: string, paraAtaId: string): Promise<void> {
-  const abertas = (await lerRegistrosDaAta(deAtaId)).filter(r => r.tipo === 'Ação' && !r.concluida)
+  const abertas = (await lerRegistrosDaAta(deAtaId)).filter(r => r.tipos.includes('Ação') && !r.concluida)
   if (!abertas.length) return
   const db = createClient()
   const { data: sessao } = await db.auth.getUser()
@@ -111,11 +111,11 @@ export async function levarAcoesAbertas(deAtaId: string, paraAtaId: string): Pro
     ata_id: paraAtaId,
     categoria_id: r.categoria_id,
     autor_id: r.autor_id ?? sessao.user?.id,
-    quem_trouxe_id: r.quem_trouxe_id,
-    tipo: r.tipo,
-    contratante_id: r.contratante_id,
+    quem_trouxe_ids: r.quem_trouxe_ids,
+    tipos: r.tipos,
+    contratante_ids: r.contratante_ids,
     texto: r.texto,
-    responsavel_id: r.responsavel_id,
+    responsavel_ids: r.responsavel_ids,
     prazo: r.prazo,
     destino: r.destino,
     origem_id: r.id,

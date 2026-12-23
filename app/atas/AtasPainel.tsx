@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { TIPOS, celulaCsv, contaveis, dataBr, hojeIso, idsLevados, paraEscolha, situacao } from '../lib/atas-segmentadas'
+import { TIPOS, celulaCsv, contaveis, dataBr, hojeIso, idsLevados, nomes, resumo, paraEscolha, situacao } from '../lib/atas-segmentadas'
 import ChipAutor from './ChipAutor'
 import { lerTodosRegistros, type Base, type RegistroComAta } from './segmentadoDados'
 
@@ -32,10 +32,10 @@ export default function AtasPainel({ base, onAbrirAta }: { base: Base; onAbrirAt
     const sit = situacao(r, hoje)
     return (!f.de || data >= f.de) && (!f.ate || data <= f.ate)
       && (!f.categoria || r.categoria_id === f.categoria)
-      && (!f.quem || r.quem_trouxe_id === f.quem)
+      && (!f.quem || r.quem_trouxe_ids.includes(f.quem))
       && (!f.autor || r.autor_id === f.autor)
-      && (!f.tipo || r.tipo === f.tipo)
-      && (!f.contratante || r.contratante_id === f.contratante)
+      && (!f.tipo || r.tipos.some(t => t === f.tipo))
+      && (!f.contratante || r.contratante_ids.includes(f.contratante))
       // "Aberta" inclui as atrasadas; ação que seguiu para outra ata não está mais aberta aqui
       && (!f.situacao || (!levados.has(r.id) && (sit === f.situacao || (f.situacao === 'Aberta' && sit === 'Atrasada'))))
       && (!busca || r.texto.toLowerCase().includes(busca))
@@ -47,15 +47,16 @@ export default function AtasPainel({ base, onAbrirAta }: { base: Base; onAbrirAt
   const kpis: [string, number][] = [
     ['Registros', contam.length],
     ['Reconhecimentos', contam.filter(r => r.categoria_id === reconhecimento).length],
-    ['Decisões', contam.filter(r => r.tipo === 'Decisão').length],
+    ['Decisões', contam.filter(r => r.tipos.includes('Decisão')).length],
     ['Ações abertas', abertas.length],
     ['Ações atrasadas', abertas.filter(r => situacao(r, hoje) === 'Atrasada').length],
-    ['Sem responsável', abertas.filter(r => !r.responsavel_id).length],
+    ['Sem responsável', abertas.filter(r => !r.responsavel_ids.length).length],
   ]
 
-  const barras = (chave: 'categoria_id' | 'contratante_id', lista: { id: string; nome: string }[]) => {
+  const barras = (chave: 'categoria_id' | 'contratante_ids', lista: { id: string; nome: string }[]) => {
     const soma = new Map<string, number>()
-    for (const r of contam) { const id = r[chave]; if (id) soma.set(id, (soma.get(id) ?? 0) + 1) }
+    // registro com várias escolhas conta uma vez para cada uma
+    for (const r of contam) for (const id of [r[chave]].flat()) soma.set(id, (soma.get(id) ?? 0) + 1)
     const itens = [...soma].sort((a, b) => b[1] - a[1])
     if (!itens.length) return <p style={{ fontSize: 13, color: '#94A3B8', margin: 0 }}>Sem registros</p>
     return itens.map(([id, n]) => (
@@ -71,9 +72,9 @@ export default function AtasPainel({ base, onAbrirAta }: { base: Base; onAbrirAt
     const linhas = [
       'data;topico;topico_fixo;tipo;quem_trouxe;autor;editado_por;contratante;texto;responsavel;prazo;destino;situacao',
       ...filtrados.map(r => [
-        r.ata ? dataBr(r.ata.data) : '', nome(base.categorias, r.categoria_id), r.nome_fixo, r.tipo,
-        nome(base.pessoas, r.quem_trouxe_id), nome(base.pessoas, r.autor_id), nome(base.pessoas, r.editado_por ?? null), nome(base.contratantes, r.contratante_id),
-        r.texto, nome(base.pessoas, r.responsavel_id), r.prazo ? dataBr(r.prazo) : '', r.destino, situacao(r, hoje),
+        r.ata ? dataBr(r.ata.data) : '', nome(base.categorias, r.categoria_id), r.nome_fixo, r.tipos.join(', '),
+        nomes(base.pessoas, r.quem_trouxe_ids), nome(base.pessoas, r.autor_id), nome(base.pessoas, r.editado_por ?? null), nomes(base.contratantes, r.contratante_ids),
+        r.texto, nomes(base.pessoas, r.responsavel_ids), r.prazo ? dataBr(r.prazo) : '', r.destino, situacao(r, hoje),
       ].map(celulaCsv).join(';')),
     ]
     const a = document.createElement('a')
@@ -129,7 +130,7 @@ export default function AtasPainel({ base, onAbrirAta }: { base: Base; onAbrirAt
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 10, flexShrink: 0 }}>
         <div style={card}><h3 style={{ fontSize: 13, color: '#2A4F96', margin: '0 0 10px' }}>Por categoria</h3>{barras('categoria_id', base.categorias)}</div>
-        <div style={card}><h3 style={{ fontSize: 13, color: '#2A4F96', margin: '0 0 10px' }}>Por contratante</h3>{barras('contratante_id', base.contratantes)}</div>
+        <div style={card}><h3 style={{ fontSize: 13, color: '#2A4F96', margin: '0 0 10px' }}>Por contratante</h3>{barras('contratante_ids', base.contratantes)}</div>
       </div>
 
       <div style={{ ...card, flexShrink: 0 }}>
@@ -141,7 +142,7 @@ export default function AtasPainel({ base, onAbrirAta }: { base: Base; onAbrirAt
             <button key={r.id} onClick={() => onAbrirAta(r.ata_id)} title="Abrir a ata"
               style={{ display: 'block', width: '100%', textAlign: 'left', border: 'none', borderLeft: `3px solid ${sit === 'Atrasada' ? '#EF4444' : '#2A4F96'}`, background: sit === 'Atrasada' ? '#FEF2F2' : '#F8FAFC', borderRadius: 8, padding: '8px 12px', marginBottom: 6, cursor: 'pointer' }}>
               <div style={{ fontSize: 11.5, color: '#64748B', marginBottom: 3 }}>
-                {[r.ata && dataBr(r.ata.data), r.nome_fixo ?? nome(base.categorias, r.categoria_id), r.tipo, nome(base.contratantes, r.contratante_id), sit].filter(Boolean).join(' · ')} <ChipAutor id={r.autor_id} pessoas={base.pessoas} />
+                {[r.ata && dataBr(r.ata.data), r.nome_fixo ?? nome(base.categorias, r.categoria_id), r.tipos.join(', '), resumo(base.contratantes, r.contratante_ids), sit].filter(Boolean).join(' · ')} <ChipAutor id={r.autor_id} pessoas={base.pessoas} />
               </div>
               <div style={{ fontSize: 13.5, color: '#1a1f2e', whiteSpace: 'pre-wrap' }}>{r.texto}</div>
             </button>

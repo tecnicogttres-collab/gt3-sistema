@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '../lib/supabase'
-import { dataBr, hojeIso, secoesDoTexto, situacao, type Registro } from '../lib/atas-segmentadas'
+import { dataBr, hojeIso, nomes, resumo, secoesDoTexto, situacao, type Registro } from '../lib/atas-segmentadas'
 import ChipAutor from './ChipAutor'
 import { lerRegistrosDaAta, type Base } from './segmentadoDados'
 
@@ -82,14 +82,14 @@ export default function AtaLeitura({ ataId, base, userId, papel, validada }: {
     const cor = sit === 'Atrasada' ? '#B91C1C' : sit === 'Concluída' ? '#15803D' : '#B45309'
     return (
       <Item key={r.id} apagado={r.sem_novidade} texto={r.texto}
-        destaque={[nome(base.contratantes, r.contratante_id), r.tipo === 'Decisão' || r.tipo === 'Caso' ? r.tipo : ''].filter(Boolean).join(' · ')}>
-        {r.tipo === 'Ação' && (
+        destaque={[resumo(base.contratantes, r.contratante_ids), ...r.tipos.filter(t => t === 'Decisão' || t === 'Caso')].filter(Boolean).join(' · ')}>
+        {r.tipos.includes('Ação') && (
           <div style={{ marginTop: 8, display: 'inline-flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', padding: '6px 12px', borderRadius: 8, border: `1px solid ${cor}55`, background: `${cor}0D`, fontSize: 12.5, color: '#334155' }}>
             <b style={{ color: cor }}>Ação {sit.toLowerCase()}</b>
-            <span>Responsável: {nome(base.pessoas, r.responsavel_id) || 'não informado'}</span>
+            <span>Responsável: {nomes(base.pessoas, r.responsavel_ids) || 'não informado'}</span>
             <span>Prazo: {r.prazo ? dataBr(r.prazo) : 'sem prazo'}</span>
             {r.destino && <span>{r.destino}</span>}
-            {(gestor || (validada && r.responsavel_id === userId)) && (
+            {(gestor || (validada && r.responsavel_ids.includes(userId))) && (
               <label style={{ display: 'flex', gap: 4, alignItems: 'center', cursor: 'pointer' }}>
                 <input type="checkbox" checked={r.concluida} onChange={e => void concluir(r, e.target.checked)} /> concluída
               </label>
@@ -98,7 +98,7 @@ export default function AtaLeitura({ ataId, base, userId, papel, validada }: {
         )}
         <div style={{ marginTop: 6, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 11.5, color: '#64748B' }}>
           <ChipAutor id={r.autor_id} pessoas={base.pessoas} />
-          {r.quem_trouxe_id && <span>Trouxe: {nome(base.pessoas, r.quem_trouxe_id)}</span>}
+          {r.quem_trouxe_ids.length > 0 && <span title={nomes(base.pessoas, r.quem_trouxe_ids)}>Trouxe: {resumo(base.pessoas, r.quem_trouxe_ids)}</span>}
           {r.editado_em && <span style={{ fontStyle: 'italic' }}>editado{r.editado_por ? ` por ${nome(base.pessoas, r.editado_por)}` : ''}</span>}
         </div>
       </Item>
